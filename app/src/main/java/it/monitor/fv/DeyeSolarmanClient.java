@@ -1,0 +1,101 @@
+package it.monitor.fv;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ConnectException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+
+public class DeyeSolarmanClient {
+
+    public static class DeyeData {
+        public boolean online = false;
+        public String errorMsg = "";
+        public int pv1PowerW = 0, pv2PowerW = 0, pvPowerW = 0, gridExportW = 0;
+        public double dailyExportKwh = 0.0, tempDcC = 0.0, tempAcC = 0.0;
+    }
+
+    public static DeyeData readInverter(String ip, int port, long loggerSerial) {
+        DeyeData data = new DeyeData();
+        Socket socket = null;
+        try {
+            socket = new Socket();
+            socket.connect(new InetSocketAddress(ip.trim(), port), 3000);
+            socket.setSoTimeout(3000);
+
+            int[] powerRegs = readHoldingRegisters(socket, loggerSerial, 169, 20);
+            int[] auxRegs = null;
+            try { auxRegs = readHoldingRegisters(socket, loggerSerial, 77, 15); } catch (Exception ignored) {}
+
+            int gridSignedW = (short) powerRegs[0];
+            int pv1W = powerRegs[186 - 169];
+            int pv2W = powerRegs[187 - 169];
+
+            data.online = true;
+            data.pv1PowerW = pv1W; data.pv2PowerW = pv2W; data.pvPowerW = pv1W + pv2W;
+            data.gridExportW = -gridSignedW;
+            if (auxRegs != null) {
+                data.dailyExportKwh = auxRegs[0] / 10.0;
+                data.tempDcC = (auxRegs[90 - 77] - 1000) / 10.0;
+                data.tempAcC = (auxRegs[91 - 77] - 1000) / 10.0;
+            }
+        } catch (SocketTimeoutException e) {
+            data.errorMsg = "Timeout (IP irraggiungibile o porta " + port + " bloccata)";
+        } catch (ConnectException e) {
+            data.errorMsg = "Connessione rifiutata (porta " + port + " chiusa)";
+        } catch (Exception e) {
+            data.errorMsg = e.getMessage();
+        } finally {
+            try { if (socket != null) socket.close(); } catch (Exception ignored) {}
+        }
+        return data;
+    }
+
+    private static int[] readHoldingRegisters(Socket socket, long serial, int startReg, int count) throws Exception {
+        OutputStream out = socket.getOutputStream();
+        out.write(buildV5Request(serial, 1, startReg, count));
+        out.flush();
+
+        InputStream in = socket.getInputStream();
+        byte[] buf = new byte[256];
+        int len = in.read(buf);
+        if (len <= 0) throw new IOException("Nessuna risposta (verifica seriale logger)");
+        if (len >= 28 + (count * 2) && (buf[0] & 0xFF) == 0xA5 && (buf[len - 1] & 0xFF) == 0x15) {
+            int[] regs = new int[count];
+            for (int i = 0; i < count; i++) {
+                int idx = 28 + (i * 2);
+                regs[i] = ((buf[idx] & 0xFF) << 8) | (buf[idx + 1] & 0xFF);
+            }
+            return regs;
+        }
+        throw new IOException("Risposta non valida (" + len + " byte - verifica seriale logger)");
+    }
+
+    private static byte[] buildV5Request(long serial, int slaveId, int startReg, int count) {
+        byte[] pkt = new byte[36];
+        pkt[0] = (byte) 0xA5;
+        pkt[1] = 23; pkt[2] = 0x00;
+        pkt[3] = 0x10; pkt[4] = 0x45;
+        pkt[7]  = (byte) (serial & 0xFF);
+        pkt[8]  = (byte) ((serial >> 8) & 0xFF);
+        pkt[9]  = (byte) ((serial >> 16) & 0xFF);
+        pkt[10] = (byte) ((serial >> 24) & 0xFF);
+        pkt[11] = 0x02;
+        pkt[26] = (byte) slaveId;
+        pkt[27] = 0x03;
+        pkt[28] = (byte) ((startReg >> 8) & 0xFF);
+        pkt[29] = (byte) (startReg & 0xFF);
+        pkt[30] = (byte) ((count >> 8) & 0xFF);
+        pkt[31] = (byte) (count & 0xFF);
+        int crc = LuxpowerClient.crc16Modbus(pkt, 26, 6);
+        pkt[32] = (byte) (crc & 0xFF);
+        pkt[33] = (byte) ((crc >> 8) & 0xFF);
+        int sum = 0;
+        for (int i = 1; i <= 33; i++) sum += (pkt[i] & 0xFF);
+        pkt[34] = (byte) (sum & 0xFF);
+        pkt[35] = 0x15;
+        return pkt;
+    }
+}
