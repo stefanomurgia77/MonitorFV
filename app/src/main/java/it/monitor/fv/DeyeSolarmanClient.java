@@ -19,6 +19,10 @@ public class DeyeSolarmanClient {
         public double battVolt = 0.0, dailyExportKwh = 0.0, tempDcC = 0.0, tempAcC = 0.0;
     }
 
+    private static double sanitizeTempC(double rawC) {
+        return (rawC >= -30.0 && rawC <= 120.0) ? rawC : 0.0;
+    }
+
     public static DeyeData readInverter(String ip, int port, long loggerSerial) {
         DeyeData data = new DeyeData();
         Socket socket = null;
@@ -49,8 +53,8 @@ public class DeyeSolarmanClient {
             }
             if (auxRegs != null) {
                 data.dailyExportKwh = auxRegs[0] / 10.0;
-                data.tempDcC = (auxRegs[90 - 77] - 1000) / 10.0;
-                data.tempAcC = (auxRegs[91 - 77] - 1000) / 10.0;
+                data.tempDcC = sanitizeTempC((auxRegs[90 - 77] - 1000) / 10.0);
+                data.tempAcC = sanitizeTempC((auxRegs[91 - 77] - 1000) / 10.0);
             }
         } catch (SocketTimeoutException e) {
             data.errorMsg = "Timeout (IP irraggiungibile o porta " + port + " bloccata)";

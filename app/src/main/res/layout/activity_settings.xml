@@ -23,12 +23,16 @@
 
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Allarme Batteria, Autonomia e Modalita Notturna" android:textColor="#F0883E" android:textStyle="bold" android:layout_marginTop="18dp" />
         <EditText android:id="@+id/etLowSoc" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Soglia allarme SOC % (0-100)" android:inputType="number" android:textColor="#FFFFFF" android:singleLine="true" />
-        <EditText android:id="@+id/etBattKwh" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Capacita banco batterie kWh (es. 15.0, 0 = disabilita stima autonomia)" android:inputType="numberDecimal" android:textColor="#FFFFFF" android:singleLine="true" />
+        <EditText android:id="@+id/etBattKwh" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Capacita banco batterie kWh (es. 16.0, 0 = disabilita stima autonomia)" android:inputType="numberDecimal" android:textColor="#FFFFFF" android:singleLine="true" />
         <EditText android:id="@+id/etNightStart" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Ora inizio notte (0-23)" android:inputType="number" android:textColor="#FFFFFF" android:singleLine="true" />
         <EditText android:id="@+id/etNightEnd" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Ora fine notte (0-23)" android:inputType="number" android:textColor="#FFFFFF" android:singleLine="true" />
         <CheckBox android:id="@+id/cbQuietNightAlarms" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Silenzia beep allarmi nelle ore notturne (mantiene avviso visivo)" android:textColor="#C9D1D9" android:layout_marginTop="6dp" />
 
-        <Button android:id="@+id/btnTest" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Test Connessione Inverter Abilitati" android:layout_marginTop="18dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="18dp">
+            <Button android:id="@+id/btnTest" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Test Connessione Inverter" android:layout_marginRight="6dp" />
+            <Button android:id="@+id/btnResetDefaults" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Ripristina Default Impianto" android:layout_marginLeft="6dp" />
+        </LinearLayout>
+
         <TextView android:id="@+id/txtTestResult" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#161B22" android:padding="12dp" android:layout_marginTop="8dp" android:text="Premi Test Connessione per verificare IP, porte e seriali." android:textColor="#C9D1D9" android:textSize="13sp" android:typeface="monospace" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="16dp">
             <Button android:id="@+id/btnCancel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Annulla" android:layout_marginRight="8dp" />

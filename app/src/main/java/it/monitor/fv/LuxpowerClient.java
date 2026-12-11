@@ -22,6 +22,10 @@ public class LuxpowerClient {
         public int tempInnerC = 0, tempRadiatorC = 0;
     }
 
+    private static int sanitizeTempC(int rawC) {
+        return (rawC >= -30 && rawC <= 120) ? rawC : 0;
+    }
+
     public static LuxData readInverter(String ip, int port, String dongleSn, String invSn) {
         LuxData data = new LuxData();
         Socket socket = null;
@@ -45,7 +49,6 @@ public class LuxpowerClient {
             double vPv1 = readU16LE(buf, r + (1 * 2)) / 10.0;
             double vPv2 = readU16LE(buf, r + (2 * 2)) / 10.0;
             double vBat = readU16LE(buf, r + (4 * 2)) / 10.0;
-            // Registro 5 Luxpower: byte basso = SOC (0-100%), byte alto = SOH (0-100%)
             int reg5 = readU16LE(buf, r + (5 * 2));
             int soc = Math.max(0, Math.min(100, reg5 & 0xFF));
             int soh = Math.max(0, Math.min(100, (reg5 >> 8) & 0xFF));
@@ -55,7 +58,6 @@ public class LuxpowerClient {
             int pChg = readU16LE(buf, r + (10 * 2));
             int pDis = readU16LE(buf, r + (11 * 2));
             int pInv = (short) readU16LE(buf, r + (16 * 2));
-            // Registro 23 = Feps (0.01 Hz); Registro 24 = Peps (potenza attiva EPS in W); Registro 27 = Ptouser (W)
             double fEps = readU16LE(buf, r + (23 * 2)) / 100.0;
             int pEps = readU16LE(buf, r + (24 * 2));
             int pToUser = readU16LE(buf, r + (27 * 2));
@@ -92,9 +94,9 @@ public class LuxpowerClient {
                 PacketPayload pkt40 = readTranslatedInputResponse(in, 40, 40);
                 byte[] buf40 = pkt40.packet;
                 int r40 = pkt40.dataOffset;
-                int tIn = (short) readU16LE(buf40, r40 + ((64 - 40) * 2));
-                int tR1 = (short) readU16LE(buf40, r40 + ((65 - 40) * 2));
-                int tR2 = (short) readU16LE(buf40, r40 + ((66 - 40) * 2));
+                int tIn = sanitizeTempC((short) readU16LE(buf40, r40 + ((64 - 40) * 2)));
+                int tR1 = sanitizeTempC((short) readU16LE(buf40, r40 + ((65 - 40) * 2)));
+                int tR2 = sanitizeTempC((short) readU16LE(buf40, r40 + ((66 - 40) * 2)));
                 data.tempInnerC = tIn;
                 data.tempRadiatorC = Math.max(tR1, tR2);
             } catch (Exception ignored) {}
@@ -127,7 +129,6 @@ public class LuxpowerClient {
             byte[] pkt = readLuxFrame(in);
             int tcpFunc = pkt[7] & 0xFF;
             if (tcpFunc == 0xC1) {
-                // Heartbeat dongle (19 byte): ignora e leggi il frame successivo
                 continue;
             }
             if (tcpFunc != 0xC2 || pkt.length < 37) {

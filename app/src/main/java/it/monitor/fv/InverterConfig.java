@@ -8,6 +8,25 @@ public class InverterConfig {
     public static final int LUX_PORT = 8000;
     public static final int DEYE_PORT = 8899;
 
+    public static final String DEF_LUX1_IP = "192.168.1.43";
+    public static final String DEF_LUX1_DONGLE = "DG43901870";
+    public static final String DEF_LUX1_INV = "4403801042";
+
+    public static final String DEF_LUX2_IP = "192.168.1.144";
+    public static final String DEF_LUX2_DONGLE = "DG61703048";
+    public static final String DEF_LUX2_INV = "62030V0935";
+
+    public static final String DEF_DEYE1_IP = "192.168.1.175";
+    public static final long DEF_DEYE1_SN = 1289680678L;
+
+    public static final String DEF_DEYE2_IP = "192.168.1.176";
+    public static final long DEF_DEYE2_SN = 1288840744L;
+
+    public static final int DEF_LOW_SOC = 20;
+    public static final int DEF_NIGHT_START = 22;
+    public static final int DEF_NIGHT_END = 7;
+    public static final float DEF_BATT_KWH = 16.0f;
+
     public String lux1Ip, lux1DongleSn, lux1InvSn;
     public String lux2Ip, lux2DongleSn, lux2InvSn;
     public String deye1Ip, deye2Ip;
@@ -20,24 +39,24 @@ public class InverterConfig {
     public static InverterConfig load(Context ctx) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         InverterConfig c = new InverterConfig();
-        c.lux1Ip = p.getString("lux1_ip", "192.168.1.101");
-        c.lux1DongleSn = p.getString("lux1_dongle", "BA12345678");
-        c.lux1InvSn = p.getString("lux1_inv", "1234567890");
-        c.lux2Ip = p.getString("lux2_ip", "192.168.1.102");
-        c.lux2DongleSn = p.getString("lux2_dongle", "BA87654321");
-        c.lux2InvSn = p.getString("lux2_inv", "0987654321");
-        c.deye1Ip = p.getString("deye1_ip", "192.168.1.103");
-        c.deye1LoggerSn = p.getLong("deye1_sn", 2712345678L);
-        c.deye2Ip = p.getString("deye2_ip", "192.168.1.104");
-        c.deye2LoggerSn = p.getLong("deye2_sn", 2787654321L);
+        c.lux1Ip = p.getString("lux1_ip", DEF_LUX1_IP);
+        c.lux1DongleSn = p.getString("lux1_dongle", DEF_LUX1_DONGLE);
+        c.lux1InvSn = p.getString("lux1_inv", DEF_LUX1_INV);
+        c.lux2Ip = p.getString("lux2_ip", DEF_LUX2_IP);
+        c.lux2DongleSn = p.getString("lux2_dongle", DEF_LUX2_DONGLE);
+        c.lux2InvSn = p.getString("lux2_inv", DEF_LUX2_INV);
+        c.deye1Ip = p.getString("deye1_ip", DEF_DEYE1_IP);
+        c.deye1LoggerSn = p.getLong("deye1_sn", DEF_DEYE1_SN);
+        c.deye2Ip = p.getString("deye2_ip", DEF_DEYE2_IP);
+        c.deye2LoggerSn = p.getLong("deye2_sn", DEF_DEYE2_SN);
         c.lux1Enabled = p.getBoolean("lux1_enabled", true);
         c.lux2Enabled = p.getBoolean("lux2_enabled", true);
         c.deye1Enabled = p.getBoolean("deye1_enabled", true);
         c.deye2Enabled = p.getBoolean("deye2_enabled", true);
-        c.lowSocThreshold = p.getInt("low_soc_threshold", 20);
-        c.nightStartHour = p.getInt("night_start_hour", 22);
-        c.nightEndHour = p.getInt("night_end_hour", 7);
-        c.batteryCapacityKwh = p.getFloat("battery_capacity_kwh", 0f);
+        c.lowSocThreshold = p.getInt("low_soc_threshold", DEF_LOW_SOC);
+        c.nightStartHour = p.getInt("night_start_hour", DEF_NIGHT_START);
+        c.nightEndHour = p.getInt("night_end_hour", DEF_NIGHT_END);
+        c.batteryCapacityKwh = p.getFloat("battery_capacity_kwh", DEF_BATT_KWH);
         c.quietNightAlarms = p.getBoolean("quiet_night_alarms", false);
         return c;
     }

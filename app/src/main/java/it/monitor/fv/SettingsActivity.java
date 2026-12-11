@@ -1,6 +1,8 @@
 package it.monitor.fv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.View;
@@ -14,7 +16,7 @@ public class SettingsActivity extends Activity {
     private CheckBox cbLux1Enabled, cbLux2Enabled, cbDeye1Enabled, cbDeye2Enabled, cbQuietNightAlarms;
     private EditText etLux1Ip, etLux1Dongle, etLux1Inv, etLux2Ip, etLux2Dongle, etLux2Inv;
     private EditText etDeye1Ip, etDeye1Sn, etDeye2Ip, etDeye2Sn, etLowSoc, etBattKwh, etNightStart, etNightEnd;
-    private Button btnTest;
+    private Button btnTest, btnResetDefaults;
     private TextView txtTestResult;
     private final Handler uiHandler = new Handler();
 
@@ -44,9 +46,18 @@ public class SettingsActivity extends Activity {
         etNightStart = (EditText) findViewById(R.id.etNightStart);
         etNightEnd = (EditText) findViewById(R.id.etNightEnd);
         btnTest = (Button) findViewById(R.id.btnTest);
+        btnResetDefaults = (Button) findViewById(R.id.btnResetDefaults);
         txtTestResult = (TextView) findViewById(R.id.txtTestResult);
 
-        InverterConfig cfg = InverterConfig.load(this);
+        populateFields(InverterConfig.load(this));
+
+        btnTest.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { runConnectionTest(); } });
+        btnResetDefaults.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { confirmResetDefaults(); } });
+        ((Button) findViewById(R.id.btnCancel)).setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
+        ((Button) findViewById(R.id.btnSave)).setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { saveSettings(); } });
+    }
+
+    private void populateFields(InverterConfig cfg) {
         cbLux1Enabled.setChecked(cfg.lux1Enabled);
         cbLux2Enabled.setChecked(cfg.lux2Enabled);
         cbDeye1Enabled.setChecked(cfg.deye1Enabled);
@@ -61,10 +72,39 @@ public class SettingsActivity extends Activity {
         etBattKwh.setText(cfg.batteryCapacityKwh > 0.0 ? String.valueOf(cfg.batteryCapacityKwh) : "0");
         etNightStart.setText(String.valueOf(cfg.nightStartHour));
         etNightEnd.setText(String.valueOf(cfg.nightEndHour));
+    }
 
-        btnTest.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { runConnectionTest(); } });
-        ((Button) findViewById(R.id.btnCancel)).setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
-        ((Button) findViewById(R.id.btnSave)).setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { saveSettings(); } });
+    private void confirmResetDefaults() {
+        new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK)
+            .setTitle("Ripristina Default Impianto")
+            .setMessage("Caricare i parametri predefiniti dell'impianto (Luxpower .43/.144, Deye .175/.176, SOC 20%, Batteria 16.0 kWh, Notte 22-7)?")
+            .setPositiveButton("Carica Default", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    InverterConfig def = new InverterConfig();
+                    def.lux1Enabled = true; def.lux2Enabled = true;
+                    def.deye1Enabled = true; def.deye2Enabled = true;
+                    def.lux1Ip = InverterConfig.DEF_LUX1_IP;
+                    def.lux1DongleSn = InverterConfig.DEF_LUX1_DONGLE;
+                    def.lux1InvSn = InverterConfig.DEF_LUX1_INV;
+                    def.lux2Ip = InverterConfig.DEF_LUX2_IP;
+                    def.lux2DongleSn = InverterConfig.DEF_LUX2_DONGLE;
+                    def.lux2InvSn = InverterConfig.DEF_LUX2_INV;
+                    def.deye1Ip = InverterConfig.DEF_DEYE1_IP;
+                    def.deye1LoggerSn = InverterConfig.DEF_DEYE1_SN;
+                    def.deye2Ip = InverterConfig.DEF_DEYE2_IP;
+                    def.deye2LoggerSn = InverterConfig.DEF_DEYE2_SN;
+                    def.lowSocThreshold = InverterConfig.DEF_LOW_SOC;
+                    def.batteryCapacityKwh = InverterConfig.DEF_BATT_KWH;
+                    def.nightStartHour = InverterConfig.DEF_NIGHT_START;
+                    def.nightEndHour = InverterConfig.DEF_NIGHT_END;
+                    def.quietNightAlarms = false;
+                    populateFields(def);
+                    txtTestResult.setText("Default impianto caricati nei campi. Premi 'Salva e Torna' per confermare.");
+                }
+            })
+            .setNegativeButton("Annulla", null)
+            .show();
     }
 
     private void runConnectionTest() {
