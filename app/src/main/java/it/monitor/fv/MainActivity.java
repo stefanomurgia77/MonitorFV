@@ -230,7 +230,7 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         final LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        float d = getResources().getDisplayMetrics().density;
+        final float d = getResources().getDisplayMetrics().density;
         int pad = Math.round(8f * d);
         container.setPadding(pad, pad, pad, pad);
         sv.addView(container);
@@ -254,9 +254,9 @@ public class MainActivity extends Activity {
         btnFetchJson.setText("Carica JSON");
         Button btnScanLan = new Button(this);
         btnScanLan.setText("Scansiona LAN");
-        Button btnAllOn = new Button(this);
+        final Button btnAllOn = new Button(this);
         btnAllOn.setText("Tutto ON");
-        Button btnAllOff = new Button(this);
+        final Button btnAllOff = new Button(this);
         btnAllOff.setText("Tutto OFF");
         topActions.addView(btnAdd);
         topActions.addView(btnFetchJson);
@@ -269,7 +269,8 @@ public class MainActivity extends Activity {
         listContainer.setOrientation(LinearLayout.VERTICAL);
         container.addView(listContainer);
 
-        final Runnable rebuildList = new Runnable() {
+        final Runnable[] rebuildHolder = new Runnable[1];
+        rebuildHolder[0] = new Runnable() {
             @Override
             public void run() {
                 tvCtx.setText("FV attuale: " + latestAllPvW + " W | SOC batteria: " + latestSocPct + "%");
@@ -285,13 +286,13 @@ public class MainActivity extends Activity {
 
                     TextView tv = new TextView(MainActivity.this);
                     tv.setLayoutParams(new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                    tv.setText(item.name + " [" + item.id + "]" + thr + " " + (item.isOn ? "ON" : "OFF") + " • " + item.lastResult + " (" + item.lastTime + ")" + (item.endpoint.length() > 0 ? "\n" + item.endpoint : ""));
+                    tv.setText(item.name + " [" + item.id + "]" + thr + " " + (item.isOn ? "ON" : "OFF") + " \u2022 " + item.lastResult + " (" + item.lastTime + ")" + (item.endpoint.length() > 0 ? "\n" + item.endpoint : ""));
                     tv.setTextColor(item.isOn ? Color.parseColor("#3FB950") : Color.parseColor("#E6EDF3"));
                     tv.setTextSize(11f);
 
-                    Button bOn = new Button(MainActivity.this);
+                    final Button bOn = new Button(MainActivity.this);
                     bOn.setText("ON");
-                    Button bOff = new Button(MainActivity.this);
+                    final Button bOff = new Button(MainActivity.this);
                     bOff.setText("OFF");
                     Button bTog = new Button(MainActivity.this);
                     bTog.setText("Toggle");
@@ -313,7 +314,7 @@ public class MainActivity extends Activity {
                                 public Void call() {
                                     EwelinkLanHelper.sendSwitchCommand(brUrl, item, targetOn, pvNow, socNow);
                                     EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                                    uiHandler.post(rebuildList);
+                                    uiHandler.post(rebuildHolder[0]);
                                     return null;
                                 }
                             });
@@ -333,7 +334,7 @@ public class MainActivity extends Activity {
                                 public Void call() {
                                     EwelinkLanHelper.testDeviceEndpoint(brUrl, item);
                                     EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                                    uiHandler.post(rebuildList);
+                                    uiHandler.post(rebuildHolder[0]);
                                     return null;
                                 }
                             });
@@ -343,7 +344,7 @@ public class MainActivity extends Activity {
                     bEdit.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            showEditDeviceDialog(devices, item, rebuildList);
+                            showEditDeviceDialog(devices, item, rebuildHolder[0]);
                         }
                     });
 
@@ -373,7 +374,7 @@ public class MainActivity extends Activity {
                             EwelinkLanHelper.sendSwitchCommand(brUrl, devices.get(i), turnAllOn, pvNow, socNow);
                         }
                         EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                        uiHandler.post(rebuildList);
+                        uiHandler.post(rebuildHolder[0]);
                         return null;
                     }
                 });
@@ -388,7 +389,7 @@ public class MainActivity extends Activity {
                 EwelinkLanHelper.EwelinkDevice neu = new EwelinkLanHelper.EwelinkDevice("dev_" + (devices.size() + 1), "Dispositivo " + (devices.size() + 1), edtBridge.getText().toString().trim(), 0, 0, false, "--", "--:--");
                 devices.add(neu);
                 EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                rebuildList.run();
+                rebuildHolder[0].run();
             }
         });
 
@@ -404,7 +405,7 @@ public class MainActivity extends Activity {
                         devices.clear();
                         devices.addAll(fetched);
                         EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                        uiHandler.post(rebuildList);
+                        uiHandler.post(rebuildHolder[0]);
                         return null;
                     }
                 });
@@ -421,14 +422,14 @@ public class MainActivity extends Activity {
                         devices.clear();
                         devices.addAll(found);
                         EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                        uiHandler.post(rebuildList);
+                        uiHandler.post(rebuildHolder[0]);
                         return null;
                     }
                 });
             }
         });
 
-        rebuildList.run();
+        rebuildHolder[0].run();
 
         new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK)
             .setTitle("eWeLink / Sonoff - Controllo LAN")
@@ -443,7 +444,6 @@ public class MainActivity extends Activity {
             .setNegativeButton("Chiudi", null)
             .show();
     }
-
     private void showEditDeviceDialog(final List<EwelinkLanHelper.EwelinkDevice> devices, final EwelinkLanHelper.EwelinkDevice current, final Runnable onDone) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
