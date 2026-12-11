@@ -551,7 +551,7 @@ public class MainActivity extends Activity {
         tvMonthYear.setTextColor(Color.parseColor("#E3B341"));
         tvMonthYear.setBackgroundColor(Color.parseColor("#241E0E"));
         tvMonthYear.setTextSize(15f);
-        tvMonthYear.setTypeface(tvMonthYear.getTypeface(), android.graphics.Typeface.BOLD);
+        tvMonthYear.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         tvMonthYear.setGravity(android.view.Gravity.CENTER);
         tvMonthYear.setPadding(pad, Math.round(6f * d), pad, Math.round(6f * d));
 
