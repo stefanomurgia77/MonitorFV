@@ -7,24 +7,25 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
+        android:allowBackup="false"
         android:label="Monitor FV"
         android:theme="@android:style/Theme.Holo.NoActionBar.Fullscreen">
         <activity
-            android:name=".MainActivity"
+            android:name="it.monitor.fv.MainActivity"
             android:exported="true"
             android:screenOrientation="landscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.action.LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
         <activity
-            android:name=".SettingsActivity"
+            android:name="it.monitor.fv.SettingsActivity"
             android:exported="false"
             android:screenOrientation="landscape"
             android:windowSoftInputMode="stateHidden" />
         <receiver
-            android:name=".BootReceiver"
+            android:name="it.monitor.fv.BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
