@@ -59,10 +59,22 @@ public class DeyeSolarmanClient {
         out.flush();
 
         InputStream in = socket.getInputStream();
-        byte[] buf = new byte[256];
-        int len = in.read(buf);
-        if (len <= 0) throw new IOException("Nessuna risposta (verifica seriale logger)");
-        if (len >= 28 + (count * 2) && (buf[0] & 0xFF) == 0xA5 && (buf[len - 1] & 0xFF) == 0x15) {
+        byte[] hdr = new byte[3];
+        LuxpowerClient.readFully(in, hdr, 0, 3);
+        if ((hdr[0] & 0xFF) != 0xA5) {
+            throw new IOException("Header Solarman non valido");
+        }
+        int payloadLen = (hdr[1] & 0xFF) | ((hdr[2] & 0xFF) << 8);
+        int totalLen = 13 + payloadLen;
+        if (payloadLen < 15 + (count * 2) || totalLen > 512) {
+            throw new IOException("Lunghezza risposta Solarman non valida (" + totalLen + " byte)");
+        }
+        byte[] buf = new byte[totalLen];
+        buf[0] = hdr[0];
+        buf[1] = hdr[1];
+        buf[2] = hdr[2];
+        LuxpowerClient.readFully(in, buf, 3, totalLen - 3);
+        if (totalLen >= 28 + (count * 2) && (buf[totalLen - 1] & 0xFF) == 0x15) {
             int[] regs = new int[count];
             for (int i = 0; i < count; i++) {
                 int idx = 28 + (i * 2);
@@ -70,7 +82,7 @@ public class DeyeSolarmanClient {
             }
             return regs;
         }
-        throw new IOException("Risposta non valida (" + len + " byte - verifica seriale logger)");
+        throw new IOException("Risposta non valida (" + totalLen + " byte - verifica seriale logger)");
     }
 
     private static byte[] buildV5Request(long serial, int slaveId, int startReg, int count) {

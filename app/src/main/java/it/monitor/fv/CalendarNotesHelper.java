@@ -1,6 +1,7 @@
 package it.monitor.fv;
 
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -130,10 +131,19 @@ public class CalendarNotesHelper {
             if (nm != null) {
                 Intent openIntent = new Intent(ctx, MainActivity.class);
                 openIntent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                PendingIntent pi = PendingIntent.getActivity(ctx, 0, openIntent, 0);
+                int piFlags = (Build.VERSION.SDK_INT >= 23) ? PendingIntent.FLAG_IMMUTABLE : 0;
+                PendingIntent pi = PendingIntent.getActivity(ctx, 0, openIntent, piFlags);
 
-                Notification.Builder b = new Notification.Builder(ctx)
-                    .setSmallIcon(R.drawable.solarmaster_pro_logo)
+                Notification.Builder b;
+                if (Build.VERSION.SDK_INT >= 26) {
+                    String chId = "monitor_fv_events";
+                    NotificationChannel ch = new NotificationChannel(chId, "Eventi Calendario", NotificationManager.IMPORTANCE_DEFAULT);
+                    nm.createNotificationChannel(ch);
+                    b = new Notification.Builder(ctx, chId);
+                } else {
+                    b = new Notification.Builder(ctx);
+                }
+                b.setSmallIcon(R.drawable.solarmaster_pro_logo)
                     .setContentTitle(title)
                     .setContentText(message)
                     .setContentIntent(pi)

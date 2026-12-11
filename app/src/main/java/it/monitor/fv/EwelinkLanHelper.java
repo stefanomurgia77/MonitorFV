@@ -15,6 +15,10 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -169,7 +173,12 @@ public class EwelinkLanHelper {
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             conn.setDoOutput(true);
-            String payload = "{\"id\":\"" + escapeJson(dev.id) + "\",\"name\":\"" + escapeJson(dev.name) + "\",\"state\":\"" + (turnOn ? "ON" : "OFF") + "\"}";
+            String payload;
+            if (target.toLowerCase(Locale.US).indexOf("/zeroconf/switch") >= 0) {
+                payload = "{\"deviceid\":\"" + escapeJson(dev.id) + "\",\"data\":{\"switch\":\"" + (turnOn ? "on" : "off") + "\"}}";
+            } else {
+                payload = "{\"id\":\"" + escapeJson(dev.id) + "\",\"name\":\"" + escapeJson(dev.name) + "\",\"state\":\"" + (turnOn ? "ON" : "OFF") + "\"}";
+            }
             OutputStream os = conn.getOutputStream();
             os.write(payload.getBytes("UTF-8"));
             os.flush();
@@ -264,32 +273,53 @@ public class EwelinkLanHelper {
     public static List<EwelinkDevice> scanLanQuick(Context ctx, List<EwelinkDevice> current) {
         List<EwelinkDevice> merged = new ArrayList<EwelinkDevice>();
         if (current != null) merged.addAll(current);
-        String prefix = getLocalSubnetPrefix(ctx);
+        final String prefix = getLocalSubnetPrefix(ctx);
         if (prefix == null) return merged;
 
-        String ts = nowHhMm();
-        int[] ports = new int[] { 80, 8081, 1880 };
-        for (int host = 1; host <= 254; host++) {
-            String ip = prefix + host;
-            for (int pIdx = 0; pIdx < ports.length; pIdx++) {
-                int port = ports[pIdx];
-                Socket sock = null;
-                try {
-                    sock = new Socket();
-                    sock.connect(new InetSocketAddress(ip, port), 120);
-                    String ep = "http://" + ip + ((port == 80) ? "/zeroconf/switch" : (":" + port + "/devices"));
-                    boolean exists = false;
-                    for (int k = 0; k < merged.size(); k++) {
-                        if (ep.equals(merged.get(k).endpoint)) { exists = true; break; }
+        final String ts = nowHhMm();
+        final int[] ports = new int[] { 80, 8081, 1880 };
+        ExecutorService pool = Executors.newFixedThreadPool(16);
+        List<Future<List<EwelinkDevice>>> futures = new ArrayList<Future<List<EwelinkDevice>>>();
+        try {
+            for (int h = 1; h <= 254; h++) {
+                final int host = h;
+                futures.add(pool.submit(new Callable<List<EwelinkDevice>>() {
+                    @Override
+                    public List<EwelinkDevice> call() {
+                        List<EwelinkDevice> foundHost = new ArrayList<EwelinkDevice>();
+                        String ip = prefix + host;
+                        for (int pIdx = 0; pIdx < ports.length; pIdx++) {
+                            int port = ports[pIdx];
+                            Socket sock = null;
+                            try {
+                                sock = new Socket();
+                                sock.connect(new InetSocketAddress(ip, port), 120);
+                                String ep = "http://" + ip + ((port == 80) ? "/zeroconf/switch" : (":" + port + "/devices"));
+                                foundHost.add(new EwelinkDevice("lan_" + host + "_" + port, "LAN " + ip + ":" + port, ep, 0, 0, false, "TROVATO", ts));
+                            } catch (Exception ignored) {
+                            } finally {
+                                try { if (sock != null) sock.close(); } catch (Exception ignored) {}
+                            }
+                        }
+                        return foundHost;
                     }
-                    if (!exists) {
-                        merged.add(new EwelinkDevice("lan_" + host + "_" + port, "LAN " + ip + ":" + port, ep, 0, 0, false, "TROVATO", ts));
-                    }
-                } catch (Exception ignored) {
-                } finally {
-                    try { if (sock != null) sock.close(); } catch (Exception ignored) {}
-                }
+                }));
             }
+            for (int i = 0; i < futures.size(); i++) {
+                try {
+                    List<EwelinkDevice> res = futures.get(i).get();
+                    for (int j = 0; j < res.size(); j++) {
+                        EwelinkDevice cand = res.get(j);
+                        boolean exists = false;
+                        for (int k = 0; k < merged.size(); k++) {
+                            if (cand.endpoint.equals(merged.get(k).endpoint)) { exists = true; break; }
+                        }
+                        if (!exists) merged.add(cand);
+                    }
+                } catch (Exception ignored) {}
+            }
+        } finally {
+            pool.shutdownNow();
         }
         return merged;
     }

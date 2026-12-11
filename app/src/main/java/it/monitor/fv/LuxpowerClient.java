@@ -1,5 +1,7 @@
 package it.monitor.fv;
 
+import java.io.EOFException;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ConnectException;
@@ -28,30 +30,29 @@ public class LuxpowerClient {
             OutputStream out = socket.getOutputStream();
             InputStream in = socket.getInputStream();
 
-            out.write(buildReadInputPacket(dongleSn.trim(), invSn.trim(), 0, 40));
+            String dSn = dongleSn.trim();
+            String iSn = invSn.trim();
+
+            out.write(buildReadInputPacket(dSn, iSn, 0, 40));
             out.flush();
 
-            byte[] buf = new byte[256];
-            int len = in.read(buf);
-            if (len <= 0) { data.errorMsg = "Nessuna risposta (controlla seriale dongle/inverter)"; return data; }
-            if (len < 115 || (buf[0] & 0xFF) != 0xA1 || (buf[1] & 0xFF) != 0x1A) {
-                data.errorMsg = "Risposta non valida (" + len + " byte - verifica seriali)";
-                return data;
-            }
+            PacketPayload pkt0 = readTranslatedInputResponse(in, 0, 40);
+            byte[] buf = pkt0.packet;
+            int r = pkt0.dataOffset;
 
-            int r = len - 2 - 80;
             double vBat = readU16LE(buf, r + (4 * 2)) / 10.0;
-            int rawSoc = readU16LE(buf, r + (5 * 2));
-            if (rawSoc > 100 && rawSoc <= 1000) {
-                rawSoc = Math.round(rawSoc / 10.0f);
-            }
-            int soc = Math.max(0, Math.min(100, rawSoc));
+            // Registro 5 Luxpower: byte basso = SOC (0-100%), byte alto = SOH (0-100%)
+            int soc = buf[r + (5 * 2)] & 0xFF;
+            soc = Math.max(0, Math.min(100, soc));
+
             int pv1 = readU16LE(buf, r + (7 * 2));
             int pv2 = readU16LE(buf, r + (8 * 2));
             int pChg = readU16LE(buf, r + (10 * 2));
             int pDis = readU16LE(buf, r + (11 * 2));
-            int pInv = readU16LE(buf, r + (16 * 2));
-            int pEps = readU16LE(buf, r + (23 * 2));
+            int pInv = (short) readU16LE(buf, r + (16 * 2));
+            // Registro 23 = Feps (0.01 Hz); Registro 24 = Peps (potenza attiva EPS in W); Registro 27 = Ptouser (W)
+            int pEps = readU16LE(buf, r + (24 * 2));
+            int pToUser = readU16LE(buf, r + (27 * 2));
             double ePv1 = readU16LE(buf, r + (28 * 2)) / 10.0;
             double ePv2 = readU16LE(buf, r + (29 * 2)) / 10.0;
             double eInv = readU16LE(buf, r + (31 * 2)) / 10.0;
@@ -61,38 +62,133 @@ public class LuxpowerClient {
             if (vBat < 10.0 || vBat > 80.0) {
                 vBat = 0.0;
             }
-            if (soc < 0 || soc > 100) {
-                soc = 0;
-            }
-            data.pv1PowerW = pv1; data.pv2PowerW = pv2; data.pvPowerW = pv1 + pv2;
-            data.battVolt = vBat; data.soc = soc; data.battPowerW = pChg - pDis;
-            data.loadPowerW = (pEps > 0) ? pEps : pInv;
+            data.pv1PowerW = pv1;
+            data.pv2PowerW = pv2;
+            data.pvPowerW = pv1 + pv2;
+            data.battVolt = vBat;
+            data.soc = soc;
+            data.battPowerW = pChg - pDis;
+            data.loadPowerW = (pEps > 0) ? pEps : ((pInv > 0) ? pInv : pToUser);
             data.dailyPvKwh = ePv1 + ePv2;
             data.dailyLoadKwh = (eEps > 0.0) ? eEps : eInv;
 
             try {
-                out.write(buildReadInputPacket(dongleSn.trim(), invSn.trim(), 40, 40));
+                out.write(buildReadInputPacket(dSn, iSn, 40, 40));
                 out.flush();
-                int len40 = in.read(buf);
-                if (len40 >= 115 && (buf[0] & 0xFF) == 0xA1 && (buf[1] & 0xFF) == 0x1A) {
-                    int r40 = len40 - 2 - 80;
-                    int tIn = (short) readU16LE(buf, r40 + ((64 - 40) * 2));
-                    int tR1 = (short) readU16LE(buf, r40 + ((65 - 40) * 2));
-                    int tR2 = (short) readU16LE(buf, r40 + ((66 - 40) * 2));
-                    data.tempInnerC = tIn;
-                    data.tempRadiatorC = Math.max(tR1, tR2);
-                }
+                PacketPayload pkt40 = readTranslatedInputResponse(in, 40, 40);
+                byte[] buf40 = pkt40.packet;
+                int r40 = pkt40.dataOffset;
+                int tIn = (short) readU16LE(buf40, r40 + ((64 - 40) * 2));
+                int tR1 = (short) readU16LE(buf40, r40 + ((65 - 40) * 2));
+                int tR2 = (short) readU16LE(buf40, r40 + ((66 - 40) * 2));
+                data.tempInnerC = tIn;
+                data.tempRadiatorC = Math.max(tR1, tR2);
             } catch (Exception ignored) {}
         } catch (SocketTimeoutException e) {
             data.errorMsg = "Timeout (IP irraggiungibile o porta " + port + " bloccata)";
         } catch (ConnectException e) {
             data.errorMsg = "Connessione rifiutata (porta " + port + " chiusa)";
         } catch (Exception e) {
-            data.errorMsg = "Errore socket: " + e.getMessage();
+            String msg = e.getMessage();
+            data.errorMsg = (msg != null && msg.length() > 0) ? msg : "Errore lettura Luxpower";
         } finally {
             try { if (socket != null) socket.close(); } catch (Exception ignored) {}
         }
         return data;
+    }
+
+    private static final class PacketPayload {
+        final byte[] packet;
+        final int dataOffset;
+
+        PacketPayload(byte[] packet, int dataOffset) {
+            this.packet = packet;
+            this.dataOffset = dataOffset;
+        }
+    }
+
+    private static PacketPayload readTranslatedInputResponse(InputStream in, int expectedStartReg, int expectedCount) throws IOException {
+        int expectedPayloadBytes = expectedCount * 2;
+        for (int attempt = 0; attempt < 8; attempt++) {
+            byte[] pkt = readLuxFrame(in);
+            int tcpFunc = pkt[7] & 0xFF;
+            if (tcpFunc == 0xC1) {
+                // Heartbeat dongle (19 byte): ignora e leggi il frame successivo
+                continue;
+            }
+            if (tcpFunc != 0xC2 || pkt.length < 37) {
+                continue;
+            }
+            int dataLen = readU16LE(pkt, 18);
+            if (dataLen < 17 + expectedPayloadBytes || 20 + dataLen > pkt.length) {
+                throw new IOException("Lunghezza payload Luxpower non valida (" + dataLen + ")");
+            }
+            int expectedCrc = crc16Modbus(pkt, 20, dataLen - 2);
+            int actualCrc = readU16LE(pkt, 20 + dataLen - 2);
+            if (expectedCrc != actualCrc) {
+                throw new IOException("Errore CRC risposta Luxpower");
+            }
+            int devFunc = pkt[21] & 0xFF;
+            int respStartReg = readU16LE(pkt, 32);
+            if (devFunc != 0x04 || respStartReg != expectedStartReg) {
+                continue;
+            }
+            int dataOffset = 20 + dataLen - 2 - expectedPayloadBytes;
+            if (dataOffset < 34 || dataOffset + expectedPayloadBytes > 20 + dataLen - 2) {
+                throw new IOException("Offset registri Luxpower non valido");
+            }
+            return new PacketPayload(pkt, dataOffset);
+        }
+        throw new IOException("Nessuna risposta dati valida dal dongle Luxpower (verifica seriali)");
+    }
+
+    private static byte[] readLuxFrame(InputStream in) throws IOException {
+        int skipped = 0;
+        int prev = -1;
+        boolean found = false;
+        while (skipped < 512) {
+            int b = in.read();
+            if (b < 0) {
+                throw new EOFException("Nessuna risposta (controlla seriale dongle/inverter)");
+            }
+            if (prev == 0xA1 && b == 0x1A) {
+                found = true;
+                break;
+            }
+            prev = b;
+            skipped++;
+        }
+        if (!found) {
+            throw new IOException("Header Luxpower 0xA11A non trovato");
+        }
+
+        byte[] hdrRest = new byte[4];
+        readFully(in, hdrRest, 0, 4);
+        int frameLen = ((hdrRest[2] & 0xFF) | ((hdrRest[3] & 0xFF) << 8));
+        if (frameLen < 13 || frameLen > 512) {
+            throw new IOException("Lunghezza frame Luxpower non valida (" + frameLen + ")");
+        }
+
+        byte[] pkt = new byte[6 + frameLen];
+        pkt[0] = (byte) 0xA1;
+        pkt[1] = (byte) 0x1A;
+        pkt[2] = hdrRest[0];
+        pkt[3] = hdrRest[1];
+        pkt[4] = hdrRest[2];
+        pkt[5] = hdrRest[3];
+        readFully(in, pkt, 6, frameLen);
+        return pkt;
+    }
+
+    public static void readFully(InputStream in, byte[] dst, int off, int len) throws IOException {
+        int total = 0;
+        while (total < len) {
+            int n = in.read(dst, off + total, len - total);
+            if (n < 0) {
+                throw new EOFException("Connessione chiusa dal dongle (" + total + "/" + len + " byte)");
+            }
+            total += n;
+        }
     }
 
     private static byte[] buildReadInputPacket(String dongleSn, String invSn, int startReg, int count) throws Exception {

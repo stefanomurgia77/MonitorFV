@@ -6,13 +6,22 @@ import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.Build;
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Locale;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -144,7 +153,7 @@ public class WeatherHelper {
                     String p = providers.get(i);
                     try {
                         Location l = lm.getLastKnownLocation(p);
-                        if (l != null && (best == null || l.getAccuracy() < best.getAccuracy() || l.getTime() > best.getTime())) {
+                        if (l != null && isBetterLocation(l, best)) {
                             best = l;
                         }
                     } catch (Exception ignored) {}
@@ -189,12 +198,29 @@ public class WeatherHelper {
         }
     }
 
+    private static boolean isBetterLocation(Location cand, Location currentBest) {
+        if (currentBest == null) return true;
+        long timeDelta = cand.getTime() - currentBest.getTime();
+        if (timeDelta > 120000L) return true;
+        if (timeDelta < -120000L) return false;
+        int accDelta = (int) (cand.getAccuracy() - currentBest.getAccuracy());
+        if (accDelta < 0) return true;
+        return timeDelta > 0 && accDelta <= 200;
+    }
+
     private static String httpGet(String urlStr) {
         HttpURLConnection conn = null;
         BufferedReader br = null;
         try {
             URL u = new URL(urlStr);
             conn = (HttpURLConnection) u.openConnection();
+            if (conn instanceof HttpsURLConnection && Build.VERSION.SDK_INT >= 16 && Build.VERSION.SDK_INT < 21) {
+                try {
+                    SSLContext sc = SSLContext.getInstance("TLSv1.2");
+                    sc.init(null, null, null);
+                    ((HttpsURLConnection) conn).setSSLSocketFactory(new Tls12SocketFactory(sc.getSocketFactory()));
+                } catch (Exception ignored) {}
+            }
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
             conn.setRequestMethod("GET");
@@ -237,5 +263,44 @@ public class WeatherHelper {
             pvHint = "FV Medio";
         }
         return String.format(Locale.US, "%s %.0f/%.0fC (%s)", desc, minC, maxC, pvHint);
+    }
+
+    private static final class Tls12SocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+
+        Tls12SocketFactory(SSLSocketFactory delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override public String[] getDefaultCipherSuites() { return delegate.getDefaultCipherSuites(); }
+        @Override public String[] getSupportedCipherSuites() { return delegate.getSupportedCipherSuites(); }
+
+        @Override
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            return enableTls12(delegate.createSocket(s, host, port, autoClose));
+        }
+        @Override
+        public Socket createSocket(String host, int port) throws IOException, UnknownHostException {
+            return enableTls12(delegate.createSocket(host, port));
+        }
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException, UnknownHostException {
+            return enableTls12(delegate.createSocket(host, port, localHost, localPort));
+        }
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            return enableTls12(delegate.createSocket(host, port));
+        }
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+            return enableTls12(delegate.createSocket(address, port, localAddress, localPort));
+        }
+
+        private Socket enableTls12(Socket s) {
+            if (s instanceof SSLSocket) {
+                ((SSLSocket) s).setEnabledProtocols(new String[] { "TLSv1.2" });
+            }
+            return s;
+        }
     }
 }

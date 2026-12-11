@@ -313,8 +313,12 @@ public class MainActivity extends Activity {
                                 @Override
                                 public Void call() {
                                     EwelinkLanHelper.sendSwitchCommand(brUrl, item, targetOn, pvNow, socNow);
-                                    EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                                    uiHandler.post(rebuildHolder[0]);
+                                    uiHandler.post(new Runnable() {
+                                        @Override public void run() {
+                                            EwelinkLanHelper.saveDevices(MainActivity.this, devices);
+                                            rebuildHolder[0].run();
+                                        }
+                                    });
                                     return null;
                                 }
                             });
@@ -333,8 +337,12 @@ public class MainActivity extends Activity {
                                 @Override
                                 public Void call() {
                                     EwelinkLanHelper.testDeviceEndpoint(brUrl, item);
-                                    EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                                    uiHandler.post(rebuildHolder[0]);
+                                    uiHandler.post(new Runnable() {
+                                        @Override public void run() {
+                                            EwelinkLanHelper.saveDevices(MainActivity.this, devices);
+                                            rebuildHolder[0].run();
+                                        }
+                                    });
                                     return null;
                                 }
                             });
@@ -366,15 +374,20 @@ public class MainActivity extends Activity {
                 final String brUrl = edtBridge.getText().toString().trim();
                 final int pvNow = latestAllPvW;
                 final int socNow = latestSocPct;
+                final List<EwelinkLanHelper.EwelinkDevice> snapshot = new java.util.ArrayList<EwelinkLanHelper.EwelinkDevice>(devices);
                 EwelinkLanHelper.saveBridgeUrl(MainActivity.this, brUrl);
                 pollExecutor.submit(new Callable<Void>() {
                     @Override
                     public Void call() {
-                        for (int i = 0; i < devices.size(); i++) {
-                            EwelinkLanHelper.sendSwitchCommand(brUrl, devices.get(i), turnAllOn, pvNow, socNow);
+                        for (int i = 0; i < snapshot.size(); i++) {
+                            EwelinkLanHelper.sendSwitchCommand(brUrl, snapshot.get(i), turnAllOn, pvNow, socNow);
                         }
-                        EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                        uiHandler.post(rebuildHolder[0]);
+                        uiHandler.post(new Runnable() {
+                            @Override public void run() {
+                                EwelinkLanHelper.saveDevices(MainActivity.this, devices);
+                                rebuildHolder[0].run();
+                            }
+                        });
                         return null;
                     }
                 });
@@ -397,15 +410,20 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 final String brUrl = edtBridge.getText().toString().trim();
+                final List<EwelinkLanHelper.EwelinkDevice> snapshot = new java.util.ArrayList<EwelinkLanHelper.EwelinkDevice>(devices);
                 EwelinkLanHelper.saveBridgeUrl(MainActivity.this, brUrl);
                 pollExecutor.submit(new Callable<Void>() {
                     @Override
                     public Void call() {
-                        List<EwelinkLanHelper.EwelinkDevice> fetched = EwelinkLanHelper.fetchFromBridgeJson(brUrl, devices);
-                        devices.clear();
-                        devices.addAll(fetched);
-                        EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                        uiHandler.post(rebuildHolder[0]);
+                        final List<EwelinkLanHelper.EwelinkDevice> fetched = EwelinkLanHelper.fetchFromBridgeJson(brUrl, snapshot);
+                        uiHandler.post(new Runnable() {
+                            @Override public void run() {
+                                devices.clear();
+                                devices.addAll(fetched);
+                                EwelinkLanHelper.saveDevices(MainActivity.this, devices);
+                                rebuildHolder[0].run();
+                            }
+                        });
                         return null;
                     }
                 });
@@ -415,17 +433,21 @@ public class MainActivity extends Activity {
         btnScanLan.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                pollExecutor.submit(new Callable<Void>() {
+                final List<EwelinkLanHelper.EwelinkDevice> snapshot = new java.util.ArrayList<EwelinkLanHelper.EwelinkDevice>(devices);
+                new Thread(new Runnable() {
                     @Override
-                    public Void call() {
-                        List<EwelinkLanHelper.EwelinkDevice> found = EwelinkLanHelper.scanLanQuick(getApplicationContext(), devices);
-                        devices.clear();
-                        devices.addAll(found);
-                        EwelinkLanHelper.saveDevices(MainActivity.this, devices);
-                        uiHandler.post(rebuildHolder[0]);
-                        return null;
+                    public void run() {
+                        final List<EwelinkLanHelper.EwelinkDevice> found = EwelinkLanHelper.scanLanQuick(getApplicationContext(), snapshot);
+                        uiHandler.post(new Runnable() {
+                            @Override public void run() {
+                                devices.clear();
+                                devices.addAll(found);
+                                EwelinkLanHelper.saveDevices(MainActivity.this, devices);
+                                rebuildHolder[0].run();
+                            }
+                        });
                     }
-                });
+                }).start();
             }
         });
 
@@ -641,12 +663,14 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN) {
-            if (isIdleMode) exitIdleMode();
+            boolean wasIdle = isIdleMode;
+            if (wasIdle) exitIdleMode();
             if (screenMode == SCREEN_AUTO) {
                 touchBoostUntilMs = System.currentTimeMillis() + TOUCH_BOOST_MS;
                 InverterConfig cfg = InverterConfig.load(this);
                 updateBrightness(cfg.nightStartHour, cfg.nightEndHour);
             }
+            if (wasIdle) return true;
         }
         return super.dispatchTouchEvent(ev);
     }
@@ -994,8 +1018,10 @@ public class MainActivity extends Activity {
                     final int tLPv = l1.pvPowerW + l2.pvPowerW, tLLoad = l1.loadPowerW + l2.loadPowerW, tLBatt = l1.battPowerW + l2.battPowerW;
                     final double tLDPv = l1.dailyPvKwh + l2.dailyPvKwh;
                     final boolean anyLux = l1.online || l2.online, anyDeye = d1.online || d2.online, anyOn = anyLux || anyDeye;
-                    final int soc = l1.online ? l1.soc : l2.soc;
-                    final double vBat = l1.online ? l1.battVolt : l2.battVolt;
+                    final double vBat = (l1.online && l1.battVolt > 0.0) ? l1.battVolt
+                        : ((l2.online && l2.battVolt > 0.0) ? l2.battVolt : (l1.online ? l1.battVolt : l2.battVolt));
+                    final int soc = (l1.online && (l1.soc > 0 || l1.battVolt > 0.0)) ? l1.soc
+                        : ((l2.online && (l2.soc > 0 || l2.battVolt > 0.0)) ? l2.soc : (l1.online ? l1.soc : l2.soc));
                     final int maxLT = Math.max(l1.online ? l1.tempRadiatorC : 0, l2.online ? l2.tempRadiatorC : 0);
                     final int tDPv = d1.pvPowerW + d2.pvPowerW, tDGrid = d1.gridExportW + d2.gridExportW;
                     final double tDDay = d1.dailyExportKwh + d2.dailyExportKwh;
