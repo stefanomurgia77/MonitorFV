@@ -1,27 +1,289 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/rootContainer" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="#0D1117" android:padding="10dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="6dp">
-        <TextView android:id="@+id/txtLastUpdate" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Ultimo agg.: --:--:--" android:textColor="#8B949E" android:textSize="14sp" />
-        <Button android:id="@+id/btnMute" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Audio: ON" android:textSize="13sp" android:layout_marginRight="8dp" />
-        <Button android:id="@+id/btnSettings" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Impostazioni" android:textSize="13sp" />
-    </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.15" android:orientation="horizontal" android:baselineAligned="false">
-        <LinearLayout android:id="@+id/panelLux" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:background="#161B22" android:padding="12dp" android:layout_marginRight="6dp">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PRINCIPALE OFF-GRID (2x SNA6000)" android:textColor="#58A6FF" android:textSize="16sp" android:textStyle="bold" />
-            <TextView android:id="@+id/txtLuxPv" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FV: -- W" android:textColor="#F0883E" android:textSize="30sp" android:textStyle="bold" android:layout_marginTop="8dp" />
-            <TextView android:id="@+id/txtLuxLoad" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Carico Casa: -- W" android:textColor="#FFFFFF" android:textSize="22sp" android:layout_marginTop="6dp" />
-            <TextView android:id="@+id/txtLuxBatt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Batteria: -- % (-- W | -- V)" android:textColor="#3FB950" android:textSize="19sp" android:layout_marginTop="8dp" />
-            <TextView android:id="@+id/txtLuxDaily" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Oggi: FV -- kWh | Casa -- kWh" android:textColor="#C9D1D9" android:textSize="17sp" android:layout_marginTop="8dp" />
-            <TextView android:id="@+id/txtLuxStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="INV1: -- | INV2: --" android:textColor="#8B949E" android:textSize="14sp" android:layout_marginTop="10dp" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0D1117">
+
+    <LinearLayout
+        android:id="@+id/rootContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:background="#0D1117"
+        android:padding="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="6dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/txtDateTime"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ven 11 Dic 2026 • --:--:--"
+                    android:textColor="#E6EDF3"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:layout_marginRight="8dp" />
+
+                <it.monitor.fv.WifiSignalView
+                    android:id="@+id/wifiSignalView"
+                    android:layout_width="54dp"
+                    android:layout_height="24dp" />
+            </LinearLayout>
+
+            <Button android:id="@+id/btnInterval" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Int: 20s" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+            <Button android:id="@+id/btnRefresh" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Aggiorna" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+            <Button android:id="@+id/btnScreen" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Schermo: Auto" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+            <Button android:id="@+id/btnMute" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Audio: ON" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+            <Button android:id="@+id/btnAckAlarm" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Ack Allarmi" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+            <Button android:id="@+id/btnEwelink" android:layout_width="wrap_content" android:layout_height="32dp" android:text="eWeLink" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+            <Button android:id="@+id/btnSettings" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Impostazioni" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/panelDeye" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:background="#161B22" android:padding="12dp" android:layout_marginLeft="6dp">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="BACKUP ON-GRID RID (2x Deye SG05)" android:textColor="#D2A8FF" android:textSize="16sp" android:textStyle="bold" />
-            <TextView android:id="@+id/txtDeyePv" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FV: -- W" android:textColor="#F0883E" android:textSize="30sp" android:textStyle="bold" android:layout_marginTop="8dp" />
-            <TextView android:id="@+id/txtDeyeGrid" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Immissione RID: -- W" android:textColor="#3FB950" android:textSize="22sp" android:layout_marginTop="6dp" />
-            <TextView android:id="@+id/txtDeyeDaily" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Oggi immessi: -- kWh" android:textColor="#FFFFFF" android:textSize="19sp" android:layout_marginTop="8dp" />
-            <TextView android:id="@+id/txtDeyeStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="INV1: -- | INV2: --" android:textColor="#8B949E" android:textSize="14sp" android:layout_marginTop="10dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.88"
+            android:orientation="horizontal"
+            android:background="#161B22"
+            android:padding="6dp"
+            android:layout_marginBottom="6dp">
+
+            <it.monitor.fv.ArcGaugeView android:id="@+id/gaugePvTotal" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <it.monitor.fv.ArcGaugeView android:id="@+id/gaugeLuxPv" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <it.monitor.fv.ArcGaugeView android:id="@+id/gaugeDeyePv" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <it.monitor.fv.ArcGaugeView android:id="@+id/gaugeLoad" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <it.monitor.fv.ArcGaugeView android:id="@+id/gaugeLuxSoc" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <it.monitor.fv.ArcGaugeView android:id="@+id/gaugeDeyeSoc" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+        </LinearLayout>
+
+        <it.monitor.fv.EnergyFlowBarView
+            android:id="@+id/energyFlowBar"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_marginBottom="6dp" />
+
+        <LinearLayout
+            android:id="@+id/panelLux"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="#161B22"
+            android:padding="8dp"
+            android:layout_marginBottom="6dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="PRODUZIONE MPPT LUXPOWER (2x SNA6000)"
+                android:textColor="#F0883E"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="4dp">
+
+                <TextView android:id="@+id/txtLuxTotBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LUX FV TOT: -- W" android:textColor="#FFB84D" android:textSize="12sp" android:textStyle="bold" android:layout_marginRight="6dp" />
+                <TextView android:id="@+id/txtLuxMppt1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MPPT1: -- W" android:textColor="#E6EDF3" android:textSize="12sp" android:layout_marginRight="6dp" />
+                <TextView android:id="@+id/txtLuxMppt2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MPPT2: -- W" android:textColor="#E6EDF3" android:textSize="12sp" android:layout_marginRight="6dp" />
+                <TextView android:id="@+id/txtLuxMppt3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MPPT3: -- W" android:textColor="#E6EDF3" android:textSize="12sp" android:layout_marginRight="6dp" />
+                <TextView android:id="@+id/txtLuxMppt4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MPPT4: -- W" android:textColor="#E6EDF3" android:textSize="12sp" android:layout_marginRight="10dp" />
+
+                <TextView
+                    android:id="@+id/txtLuxSummary"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="right"
+                    android:text="Carico: -- W | Oggi: FV -- kWh | INV1: -- | INV2: --"
+                    android:textColor="#C9D1D9"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/panelDeye"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="#161B22"
+            android:padding="8dp"
+            android:layout_marginBottom="6dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="PRODUZIONE MPPT DEYE (2x SG05)"
+                android:textColor="#A371F7"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="4dp">
+
+                <TextView android:id="@+id/txtDeyeTotBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DEYE FV TOT: -- W" android:textColor="#D2A8FF" android:textSize="12sp" android:textStyle="bold" android:layout_marginRight="6dp" />
+                <TextView android:id="@+id/txtDeyeMppt1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MPPT1: -- W" android:textColor="#E6EDF3" android:textSize="12sp" android:layout_marginRight="6dp" />
+                <TextView android:id="@+id/txtDeyeMppt2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MPPT2: -- W" android:textColor="#E6EDF3" android:textSize="12sp" android:layout_marginRight="6dp" />
+                <TextView android:id="@+id/txtDeyeMppt3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MPPT3: -- W" android:textColor="#E6EDF3" android:textSize="12sp" android:layout_marginRight="6dp" />
+                <TextView android:id="@+id/txtDeyeMppt4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MPPT4: -- W" android:textColor="#E6EDF3" android:textSize="12sp" android:layout_marginRight="10dp" />
+
+                <TextView
+                    android:id="@+id/txtDeyeSummary"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="right"
+                    android:text="RID: -- W | Oggi imm.: -- kWh | INV1: -- | INV2: --"
+                    android:textColor="#C9D1D9"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <it.monitor.fv.SolarChartView
+            android:id="@+id/solarChart"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.68"
+            android:layout_marginBottom="6dp" />
+
+        <TextView
+            android:id="@+id/txtEventAlertBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#2B210B"
+            android:padding="6dp"
+            android:text=""
+            android:textColor="#F2CC60"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/txtWeatherBottom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#161B22"
+            android:padding="6dp"
+            android:text="METEO: In attesa... | Oggi: -- | Domani: --"
+            android:textColor="#79C0FF"
+            android:textSize="11sp"
+            android:layout_marginBottom="4dp" />
+
+        <TextView
+            android:id="@+id/txtGesenuBottom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#161B22"
+            android:padding="6dp"
+            android:text="GESENU Maracalagonis (Urbana) • Oggi: -- | Stasera per domani: --"
+            android:textColor="#8BD49C"
+            android:textSize="11sp"
+            android:layout_marginBottom="4dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="right">
+
+            <TextView
+                android:id="@+id/txtDashboardMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:text="v1.6 • Agg. 11 Dic 2026"
+                android:textColor="#8B949E"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/txtDashboardAuthor"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:text="by Stefano Murgia"
+                android:textColor="#6E7681"
+                android:textSize="10sp" />
         </LinearLayout>
     </LinearLayout>
-    <it.monitor.fv.SolarChartView android:id="@+id/solarChart" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.65" android:layout_marginTop="8dp" />
-</LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/idleOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:background="#050811"
+        android:padding="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/txtIdleDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="VEN 11 DIC 2026"
+            android:textColor="#E6EDF3"
+            android:textSize="18sp"
+            android:layout_marginBottom="6dp" />
+
+        <TextView
+            android:id="@+id/txtIdleTime"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="--:--:--"
+            android:textColor="#FFFFFF"
+            android:textSize="64sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="16dp" />
+
+        <ImageView
+            android:id="@+id/imgIdleLogo"
+            android:layout_width="220dp"
+            android:layout_height="220dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/solarmaster_pro_logo"
+            android:contentDescription="SOLAR MASTER PRO"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:id="@+id/txtIdleMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="v1.6 • Agg. 11 Dic 2026"
+            android:textColor="#8B949E"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="2dp" />
+
+        <TextView
+            android:id="@+id/txtIdleAuthor"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="by Stefano Murgia"
+            android:textColor="#6E7681"
+            android:textSize="12sp" />
+    </LinearLayout>
+</FrameLayout>

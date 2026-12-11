@@ -3,12 +3,15 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
-        android:label="Monitor FV"
+        android:icon="@drawable/solarmaster_pro_logo"
+        android:label="SOLAR MASTER PRO"
         android:theme="@android:style/Theme.Holo.NoActionBar.Fullscreen">
         <activity
             android:name="it.monitor.fv.MainActivity"

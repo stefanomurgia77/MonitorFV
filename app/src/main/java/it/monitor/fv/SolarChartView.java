@@ -7,20 +7,40 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.View;
+import java.io.BufferedReader;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public class SolarChartView extends View {
-    private static final int MAX_SAMPLES = 288;
-    private final int[] pvSamples = new int[MAX_SAMPLES];
-    private final int[] socSamples = new int[MAX_SAMPLES];
-    private int count = 0, head = 0;
+    private static final String HISTORY_FILE = "solar_history_24h.csv";
+    private static final long WINDOW_24H_MS = 24L * 60L * 60L * 1000L;
+    private static final int MAX_SAMPLES = 360;
 
+    private static final class Sample {
+        final long tsMs;
+        final int pvW;
+        final int soc;
+
+        Sample(long tsMs, int pvW, int soc) {
+            this.tsMs = tsMs;
+            this.pvW = pvW;
+            this.soc = soc;
+        }
+    }
+
+    private final List<Sample> samples = new ArrayList<Sample>();
+    private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pvLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint pvFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint socLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path pvLinePath = new Path(), pvFillPath = new Path(), socLinePath = new Path();
+    private final Path pvPath = new Path();
+    private final Path socPath = new Path();
+
     private float dp;
 
     public SolarChartView(Context c) { super(c); init(c); }
@@ -29,81 +49,181 @@ public class SolarChartView extends View {
 
     private void init(Context c) {
         dp = c.getResources().getDisplayMetrics().density;
-        gridPaint.setColor(Color.parseColor("#2A313C")); gridPaint.setStrokeWidth(1f * dp); gridPaint.setStyle(Paint.Style.STROKE);
-        textPaint.setColor(Color.parseColor("#8B949E")); textPaint.setTextSize(11f * dp);
-        pvLinePaint.setColor(Color.parseColor("#F0883E")); pvLinePaint.setStrokeWidth(2f * dp); pvLinePaint.setStyle(Paint.Style.STROKE);
-        pvFillPaint.setColor(Color.argb(65, 240, 136, 62)); pvFillPaint.setStyle(Paint.Style.FILL);
-        socLinePaint.setColor(Color.parseColor("#3FB950")); socLinePaint.setStrokeWidth(2f * dp); socLinePaint.setStyle(Paint.Style.STROKE);
+
+        bgPaint.setColor(Color.parseColor("#161B22"));
+        bgPaint.setStyle(Paint.Style.FILL);
+
+        gridPaint.setColor(Color.parseColor("#262E38"));
+        gridPaint.setStyle(Paint.Style.STROKE);
+        gridPaint.setStrokeWidth(1f * dp);
+
+        textPaint.setColor(Color.parseColor("#8B949E"));
+        textPaint.setTextSize(10f * dp);
+
+        pvLinePaint.setColor(Color.parseColor("#F0883E"));
+        pvLinePaint.setStyle(Paint.Style.STROKE);
+        pvLinePaint.setStrokeWidth(2.2f * dp);
+        pvLinePaint.setStrokeCap(Paint.Cap.ROUND);
+        pvLinePaint.setStrokeJoin(Paint.Join.ROUND);
+
+        socLinePaint.setColor(Color.parseColor("#3FB950"));
+        socLinePaint.setStyle(Paint.Style.STROKE);
+        socLinePaint.setStrokeWidth(2f * dp);
+        socLinePaint.setStrokeCap(Paint.Cap.ROUND);
+        socLinePaint.setStrokeJoin(Paint.Join.ROUND);
+
+        loadFromStorage(c);
     }
 
-    public void addSample(int pvTotalW, int soc) {
-        int p = Math.max(0, pvTotalW), s = Math.max(0, Math.min(100, soc));
-        if (count < MAX_SAMPLES) { pvSamples[count] = p; socSamples[count] = s; count++; }
-        else { pvSamples[head] = p; socSamples[head] = s; head = (head + 1) % MAX_SAMPLES; }
+    public synchronized void addSample(int pvW, int soc) {
+        long now = System.currentTimeMillis();
+        pruneOld(now);
+        samples.add(new Sample(now, Math.max(0, pvW), Math.max(0, Math.min(100, soc))));
+        while (samples.size() > MAX_SAMPLES) {
+            samples.remove(0);
+        }
+        saveToStorage(getContext());
         invalidate();
     }
 
-    private int getPvAt(int i) { return pvSamples[(count < MAX_SAMPLES) ? i : (head + i) % MAX_SAMPLES]; }
-    private int getSocAt(int i) { return socSamples[(count < MAX_SAMPLES) ? i : (head + i) % MAX_SAMPLES]; }
+    private void pruneOld(long nowMs) {
+        long cutoff = nowMs - WINDOW_24H_MS;
+        while (!samples.isEmpty() && samples.get(0).tsMs < cutoff) {
+            samples.remove(0);
+        }
+    }
+
+    private void loadFromStorage(Context ctx) {
+        samples.clear();
+        if (ctx == null) return;
+        FileInputStream fis = null;
+        BufferedReader br = null;
+        try {
+            fis = ctx.openFileInput(HISTORY_FILE);
+            br = new BufferedReader(new InputStreamReader(fis, "UTF-8"));
+            String line;
+            while ((line = br.readLine()) != null) {
+                String[] parts = line.split(",");
+                if (parts.length == 3) {
+                    long ts = Long.parseLong(parts[0].trim());
+                    int pv = Integer.parseInt(parts[1].trim());
+                    int s = Integer.parseInt(parts[2].trim());
+                    samples.add(new Sample(ts, Math.max(0, pv), Math.max(0, Math.min(100, s))));
+                }
+            }
+            pruneOld(System.currentTimeMillis());
+            while (samples.size() > MAX_SAMPLES) {
+                samples.remove(0);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { if (br != null) br.close(); } catch (Exception ignored) {}
+            try { if (fis != null) fis.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void saveToStorage(Context ctx) {
+        if (ctx == null) return;
+        FileOutputStream fos = null;
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < samples.size(); i++) {
+                Sample sm = samples.get(i);
+                sb.append(sm.tsMs).append(',').append(sm.pvW).append(',').append(sm.soc).append('\n');
+            }
+            fos = ctx.openFileOutput(HISTORY_FILE, Context.MODE_PRIVATE);
+            fos.write(sb.toString().getBytes("UTF-8"));
+            fos.flush();
+        } catch (Exception ignored) {
+        } finally {
+            try { if (fos != null) fos.close(); } catch (Exception ignored) {}
+        }
+    }
 
     @Override
-    protected void onDraw(Canvas canvas) {
+    protected synchronized void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        canvas.drawColor(Color.parseColor("#161B22"));
-        float w = getWidth(), h = getHeight();
-        float padL = 46f * dp, padR = 38f * dp, padT = 24f * dp, padB = 20f * dp;
-        float chartW = w - padL - padR, chartH = h - padT - padB;
-        if (chartW <= 0 || chartH <= 0) return;
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) return;
 
-        int maxPvW = 2000;
-        for (int i = 0; i < count; i++) { int v = getPvAt(i); if (v > maxPvW) maxPvW = v; }
-        maxPvW = ((maxPvW + 999) / 1000) * 1000;
+        canvas.drawRect(0, 0, w, h, bgPaint);
 
-        for (int step = 0; step <= 2; step++) {
-            float y = padT + chartH * (1f - (step / 2f));
-            canvas.drawLine(padL, y, padL + chartW, y, gridPaint);
-            textPaint.setTextAlign(Paint.Align.RIGHT); textPaint.setColor(Color.parseColor("#F0883E"));
-            canvas.drawText(String.format(Locale.US, "%.1fkW", (maxPvW / 1000f) * (step / 2f)), padL - 5f * dp, y + 4f * dp, textPaint);
-            textPaint.setTextAlign(Paint.Align.LEFT); textPaint.setColor(Color.parseColor("#3FB950"));
-            canvas.drawText((step * 50) + "%", padL + chartW + 5f * dp, y + 4f * dp, textPaint);
-        }
+        float padL = 38f * dp;
+        float padR = 34f * dp;
+        float padT = 20f * dp;
+        float padB = 16f * dp;
+        float plotW = Math.max(10f * dp, w - padL - padR);
+        float plotH = Math.max(10f * dp, h - padT - padB);
 
-        textPaint.setTextAlign(Paint.Align.LEFT); textPaint.setColor(Color.parseColor("#C9D1D9"));
-        canvas.drawText("ANDAMENTO 24h (campioni ogni 5 min)", padL, 15f * dp, textPaint);
-        textPaint.setTextAlign(Paint.Align.RIGHT); textPaint.setColor(Color.parseColor("#F0883E"));
-        canvas.drawText("FV Totale", padL + chartW - 75f * dp, 15f * dp, textPaint);
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        textPaint.setColor(Color.parseColor("#E6EDF3"));
+        canvas.drawText("ANDAMENTO 24h", 8f * dp, 13f * dp, textPaint);
+
+        textPaint.setTextAlign(Paint.Align.RIGHT);
+        textPaint.setColor(Color.parseColor("#F0883E"));
+        canvas.drawText("FV", w - (38f * dp), 13f * dp, textPaint);
         textPaint.setColor(Color.parseColor("#3FB950"));
-        canvas.drawText("SOC Batt", padL + chartW, 15f * dp, textPaint);
+        canvas.drawText("SOC", w - (8f * dp), 13f * dp, textPaint);
+
+        int maxPvW = 1000;
+        for (int i = 0; i < samples.size(); i++) {
+            if (samples.get(i).pvW > maxPvW) maxPvW = samples.get(i).pvW;
+        }
+        int scalePvW = ((maxPvW + 999) / 1000) * 1000;
+        if (scalePvW < 2000) scalePvW = 2000;
 
         textPaint.setColor(Color.parseColor("#8B949E"));
-        textPaint.setTextAlign(Paint.Align.LEFT); canvas.drawText("-24h", padL, h - 5f * dp, textPaint);
-        textPaint.setTextAlign(Paint.Align.CENTER); canvas.drawText("-12h", padL + chartW / 2f, h - 5f * dp, textPaint);
-        textPaint.setTextAlign(Paint.Align.RIGHT); canvas.drawText("Ora", padL + chartW, h - 5f * dp, textPaint);
+        for (int g = 0; g <= 2; g++) {
+            float frac = g / 2f;
+            float y = padT + plotH - (frac * plotH);
+            canvas.drawLine(padL, y, padL + plotW, y, gridPaint);
 
-        if (count < 2) {
-            textPaint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText("Raccolta dati grafico 24h in corso...", padL + chartW / 2f, padT + chartH / 2f, textPaint);
-            return;
+            textPaint.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText(String.format(Locale.US, "%.1fk", (scalePvW * frac) / 1000f), padL - (4f * dp), y + (3f * dp), textPaint);
+
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText((int) (100 * frac) + "%", padL + plotW + (4f * dp), y + (3f * dp), textPaint);
         }
 
-        pvLinePath.reset(); pvFillPath.reset(); socLinePath.reset();
-        float stepX = chartW / (MAX_SAMPLES - 1);
-        float startX = padL + chartW - ((count - 1) * stepX);
-        float bottomY = padT + chartH;
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText("-24h", padL, h - (3f * dp), textPaint);
+        textPaint.setTextAlign(Paint.Align.RIGHT);
+        canvas.drawText("Ora", padL + plotW, h - (3f * dp), textPaint);
 
-        for (int i = 0; i < count; i++) {
-            float x = startX + (i * stepX);
-            float pvY = bottomY - ((getPvAt(i) / (float) maxPvW) * chartH);
-            float socY = bottomY - ((getSocAt(i) / 100f) * chartH);
-            if (i == 0) {
-                pvLinePath.moveTo(x, pvY); pvFillPath.moveTo(x, bottomY); pvFillPath.lineTo(x, pvY); socLinePath.moveTo(x, socY);
+        int n = samples.size();
+        if (n < 2) return;
+
+        long nowMs = System.currentTimeMillis();
+        long startMs = nowMs - WINDOW_24H_MS;
+
+        pvPath.reset();
+        socPath.reset();
+        boolean started = false;
+
+        for (int i = 0; i < n; i++) {
+            Sample sm = samples.get(i);
+            float xFrac = (sm.tsMs - startMs) / (float) WINDOW_24H_MS;
+            if (xFrac < 0f) xFrac = 0f;
+            if (xFrac > 1f) xFrac = 1f;
+            float x = padL + (xFrac * plotW);
+
+            float pvFrac = Math.max(0f, Math.min(1f, sm.pvW / (float) scalePvW));
+            float yPv = padT + plotH - (pvFrac * plotH);
+
+            float socFrac = Math.max(0f, Math.min(1f, sm.soc / 100f));
+            float ySoc = padT + plotH - (socFrac * plotH);
+
+            if (!started) {
+                pvPath.moveTo(x, yPv);
+                socPath.moveTo(x, ySoc);
+                started = true;
             } else {
-                pvLinePath.lineTo(x, pvY); pvFillPath.lineTo(x, pvY); socLinePath.lineTo(x, socY);
+                pvPath.lineTo(x, yPv);
+                socPath.lineTo(x, ySoc);
             }
-            if (i == count - 1) { pvFillPath.lineTo(x, bottomY); pvFillPath.close(); }
         }
-        canvas.drawPath(pvFillPath, pvFillPaint);
-        canvas.drawPath(pvLinePath, pvLinePaint);
-        canvas.drawPath(socLinePath, socLinePaint);
+
+        canvas.drawPath(pvPath, pvLinePaint);
+        canvas.drawPath(socPath, socLinePaint);
     }
 }
