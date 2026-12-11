@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     private TextView txtDateTime, txtIdleDate, txtIdleTime, txtIdleMeta, txtIdleAuthor, txtDashboardMeta, txtDashboardAuthor, txtEventAlertBar, txtWeatherBottom, txtGesenuBottom;
     private TextView txtLuxTotBadge, txtLuxMppt1, txtLuxMppt2, txtLuxMppt3, txtLuxMppt4, txtLuxSummary;
     private TextView txtDeyeTotBadge, txtDeyeMppt1, txtDeyeMppt2, txtDeyeMppt3, txtDeyeMppt4, txtDeyeSummary;
+    private Button btnInterval, btnRefresh, btnScreen, btnMute, btnAckAlarm, btnSettings;
     private WifiSignalView wifiSignalView;
     private ArcGaugeView gaugePvTotal, gaugeLuxPv, gaugeDeyePv, gaugeLoad, gaugeLuxSoc, gaugeDeyeSoc;
     private EnergyFlowBarView energyFlowBar;
@@ -210,6 +211,7 @@ public class MainActivity extends Activity {
                 updateTopButtonStyles(manualRefreshRequested);
             }
         });
+        });
         btnSettings.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
         });
@@ -219,6 +221,289 @@ public class MainActivity extends Activity {
         startPollingLoop();
     }
 
+
+        ScrollView sv = new ScrollView(this);
+        final LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        final float d = getResources().getDisplayMetrics().density;
+        int pad = Math.round(8f * d);
+        container.setPadding(pad, pad, pad, pad);
+        sv.addView(container);
+
+        final TextView tvCtx = new TextView(this);
+        tvCtx.setText("FV attuale: " + latestAllPvW + " W | SOC batteria: " + latestSocPct + "%");
+        tvCtx.setTextColor(Color.parseColor("#79C0FF"));
+        tvCtx.setTextSize(11f);
+        container.addView(tvCtx);
+
+        final EditText edtBridge = new EditText(this);
+        edtBridge.setHint("URL bridge/lista JSON LAN (es. http://192.168.1.50:1880/ewelink)");
+        container.addView(edtBridge);
+
+        LinearLayout topActions = new LinearLayout(this);
+        topActions.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnAdd = new Button(this);
+        btnAdd.setText("+ Aggiungi");
+        Button btnFetchJson = new Button(this);
+        btnFetchJson.setText("Carica JSON");
+        Button btnScanLan = new Button(this);
+        btnScanLan.setText("Scansiona LAN");
+        final Button btnAllOn = new Button(this);
+        btnAllOn.setText("Tutto ON");
+        final Button btnAllOff = new Button(this);
+        btnAllOff.setText("Tutto OFF");
+        topActions.addView(btnAdd);
+        topActions.addView(btnFetchJson);
+        topActions.addView(btnScanLan);
+        topActions.addView(btnAllOn);
+        topActions.addView(btnAllOff);
+        container.addView(topActions);
+
+        final LinearLayout listContainer = new LinearLayout(this);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+        container.addView(listContainer);
+
+        final Runnable[] rebuildHolder = new Runnable[1];
+        rebuildHolder[0] = new Runnable() {
+            @Override
+            public void run() {
+                tvCtx.setText("FV attuale: " + latestAllPvW + " W | SOC batteria: " + latestSocPct + "%");
+                listContainer.removeAllViews();
+                for (int i = 0; i < devices.size(); i++) {
+                    LinearLayout row = new LinearLayout(MainActivity.this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setPadding(0, Math.round(4f * d), 0, Math.round(4f * d));
+
+                    String thr = (item.minPvW > 0 || item.minSocPct > 0)
+                        ? (" [FV>=" + item.minPvW + "W, SOC>=" + item.minSocPct + "%]") : "";
+
+                    TextView tv = new TextView(MainActivity.this);
+                    tv.setLayoutParams(new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    tv.setText(item.name + " [" + item.id + "]" + thr + " " + (item.isOn ? "ON" : "OFF") + " \u2022 " + item.lastResult + " (" + item.lastTime + ")" + (item.endpoint.length() > 0 ? "\n" + item.endpoint : ""));
+                    tv.setTextColor(item.isOn ? Color.parseColor("#3FB950") : Color.parseColor("#E6EDF3"));
+                    tv.setTextSize(11f);
+
+                    final Button bOn = new Button(MainActivity.this);
+                    bOn.setText("ON");
+                    final Button bOff = new Button(MainActivity.this);
+                    bOff.setText("OFF");
+                    Button bTog = new Button(MainActivity.this);
+                    bTog.setText("Toggle");
+                    Button bTest = new Button(MainActivity.this);
+                    bTest.setText("Test");
+                    Button bEdit = new Button(MainActivity.this);
+                    bEdit.setText("Mod");
+
+                    View.OnClickListener cmdClick = new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            final boolean targetOn = (v == bOn) ? true : ((v == bOff) ? false : !item.isOn);
+                            final String brUrl = edtBridge.getText().toString().trim();
+                            final int pvNow = latestAllPvW;
+                            final int socNow = latestSocPct;
+                            pollExecutor.submit(new Callable<Void>() {
+                                @Override
+                                public Void call() {
+                                    uiHandler.post(new Runnable() {
+                                        @Override public void run() {
+                                            rebuildHolder[0].run();
+                                        }
+                                    });
+                                    return null;
+                                }
+                            });
+                        }
+                    };
+                    bOn.setOnClickListener(cmdClick);
+                    bOff.setOnClickListener(cmdClick);
+                    bTog.setOnClickListener(cmdClick);
+
+                    bTest.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            final String brUrl = edtBridge.getText().toString().trim();
+                            pollExecutor.submit(new Callable<Void>() {
+                                @Override
+                                public Void call() {
+                                    uiHandler.post(new Runnable() {
+                                        @Override public void run() {
+                                            rebuildHolder[0].run();
+                                        }
+                                    });
+                                    return null;
+                                }
+                            });
+                        }
+                    });
+
+                    bEdit.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                        }
+                    });
+
+                    row.addView(tv);
+                    row.addView(bOn);
+                    row.addView(bOff);
+                    row.addView(bTog);
+                    row.addView(bTest);
+                    row.addView(bEdit);
+                    listContainer.addView(row);
+                }
+            }
+        };
+
+        View.OnClickListener bulkClick = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final boolean turnAllOn = (v == btnAllOn);
+                final String brUrl = edtBridge.getText().toString().trim();
+                final int pvNow = latestAllPvW;
+                final int socNow = latestSocPct;
+                pollExecutor.submit(new Callable<Void>() {
+                    @Override
+                    public Void call() {
+                        for (int i = 0; i < snapshot.size(); i++) {
+                        }
+                        uiHandler.post(new Runnable() {
+                            @Override public void run() {
+                                rebuildHolder[0].run();
+                            }
+                        });
+                        return null;
+                    }
+                });
+            }
+        };
+        btnAllOn.setOnClickListener(bulkClick);
+        btnAllOff.setOnClickListener(bulkClick);
+
+        btnAdd.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                devices.add(neu);
+                rebuildHolder[0].run();
+            }
+        });
+
+        btnFetchJson.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final String brUrl = edtBridge.getText().toString().trim();
+                pollExecutor.submit(new Callable<Void>() {
+                    @Override
+                    public Void call() {
+                        uiHandler.post(new Runnable() {
+                            @Override public void run() {
+                                devices.clear();
+                                devices.addAll(fetched);
+                                rebuildHolder[0].run();
+                            }
+                        });
+                        return null;
+                    }
+                });
+            }
+        });
+
+        btnScanLan.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        uiHandler.post(new Runnable() {
+                            @Override public void run() {
+                                devices.clear();
+                                devices.addAll(found);
+                                rebuildHolder[0].run();
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+
+        rebuildHolder[0].run();
+
+        new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK)
+            .setTitle("eWeLink / Sonoff - Controllo LAN")
+            .setView(sv)
+            .setPositiveButton("Salva", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                }
+            })
+            .setNegativeButton("Chiudi", null)
+            .show();
+    }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        float d = getResources().getDisplayMetrics().density;
+        int pad = Math.round(8f * d);
+        box.setPadding(pad, pad, pad, pad);
+
+        final EditText edtId = new EditText(this);
+        edtId.setHint("ID dispositivo");
+        edtId.setText(current.id);
+
+        final EditText edtName = new EditText(this);
+        edtName.setHint("Nome dispositivo");
+        edtName.setText(current.name);
+
+        final EditText edtEp = new EditText(this);
+        edtEp.setHint("URL o IP locale (es. http://192.168.1.105/zeroconf/switch)");
+        edtEp.setText(current.endpoint);
+
+        final EditText edtMinPv = new EditText(this);
+        edtMinPv.setHint("Soglia minima FV (W, 0 = nessuna)");
+        edtMinPv.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        edtMinPv.setText(String.valueOf(current.minPvW));
+
+        final EditText edtMinSoc = new EditText(this);
+        edtMinSoc.setHint("Soglia minima SOC batteria (%, 0 = nessuna)");
+        edtMinSoc.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        edtMinSoc.setText(String.valueOf(current.minSocPct));
+
+        box.addView(edtId);
+        box.addView(edtName);
+        box.addView(edtEp);
+        box.addView(edtMinPv);
+        box.addView(edtMinSoc);
+
+        new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK)
+            .setTitle("Configura Dispositivo eWeLink")
+            .setView(box)
+            .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    int idx = devices.indexOf(current);
+                    int pvTh = 0, socTh = 0;
+                    try { pvTh = Integer.parseInt(edtMinPv.getText().toString().trim()); } catch (Exception ignored) {}
+                    try { socTh = Integer.parseInt(edtMinSoc.getText().toString().trim()); } catch (Exception ignored) {}
+                        edtId.getText().toString().trim(),
+                        edtName.getText().toString().trim(),
+                        edtEp.getText().toString().trim(),
+                        pvTh,
+                        socTh,
+                        current.isOn,
+                        current.lastResult,
+                        current.lastTime
+                    );
+                    if (idx >= 0) devices.set(idx, upd);
+                    if (onDone != null) onDone.run();
+                }
+            })
+            .setNeutralButton("Rimuovi", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    devices.remove(current);
+                    if (onDone != null) onDone.run();
+                }
+            })
+            .setNegativeButton("Annulla", null)
+            .show();
+    }
 
     private void updateCalendarHighlight(TextView tvMonthYear, TextView tvHolidayInfo, DatePicker dp, EditText edtNote) {
         int y = dp.getYear();
@@ -475,6 +760,7 @@ public class MainActivity extends Activity {
         } else {
             stylePillButton(btnAckAlarm, "Ack Allarmi", Color.parseColor("#1E242C"), Color.parseColor("#484F58"), Color.parseColor("#8B949E"));
         }
+        stylePillButton("eWeLink", Color.parseColor("#122B36"), Color.parseColor("#39C5CF"), Color.parseColor("#56D4DD"));
         stylePillButton(btnSettings, "Impostazioni", Color.parseColor("#1C2128"), Color.parseColor("#30363D"), Color.parseColor("#C9D1D9"));
     }
 
