@@ -12,9 +12,11 @@ public class DeyeSolarmanClient {
 
     public static class DeyeData {
         public boolean online = false;
+        public boolean hasBattery = false;
         public String errorMsg = "";
         public int pv1PowerW = 0, pv2PowerW = 0, pvPowerW = 0, gridExportW = 0;
-        public double dailyExportKwh = 0.0, tempDcC = 0.0, tempAcC = 0.0;
+        public int soc = 0, battPowerW = 0;
+        public double battVolt = 0.0, dailyExportKwh = 0.0, tempDcC = 0.0, tempAcC = 0.0;
     }
 
     public static DeyeData readInverter(String ip, int port, long loggerSerial) {
@@ -25,17 +27,26 @@ public class DeyeSolarmanClient {
             socket.connect(new InetSocketAddress(ip.trim(), port), 3000);
             socket.setSoTimeout(3000);
 
-            int[] powerRegs = readHoldingRegisters(socket, loggerSerial, 169, 20);
+            int[] powerRegs = readHoldingRegisters(socket, loggerSerial, 169, 23);
             int[] auxRegs = null;
             try { auxRegs = readHoldingRegisters(socket, loggerSerial, 77, 15); } catch (Exception ignored) {}
 
             int gridSignedW = (short) powerRegs[0];
+            double vBat = powerRegs[183 - 169] / 100.0;
+            int rawSoc = powerRegs[184 - 169];
             int pv1W = powerRegs[186 - 169];
             int pv2W = powerRegs[187 - 169];
+            int pBat = (short) powerRegs[190 - 169];
 
             data.online = true;
             data.pv1PowerW = pv1W; data.pv2PowerW = pv2W; data.pvPowerW = pv1W + pv2W;
             data.gridExportW = -gridSignedW;
+            if (vBat >= 10.0 && vBat <= 80.0 && rawSoc >= 0 && rawSoc <= 100) {
+                data.hasBattery = true;
+                data.battVolt = vBat;
+                data.soc = rawSoc;
+                data.battPowerW = pBat;
+            }
             if (auxRegs != null) {
                 data.dailyExportKwh = auxRegs[0] / 10.0;
                 data.tempDcC = (auxRegs[90 - 77] - 1000) / 10.0;

@@ -15,8 +15,10 @@ public class LuxpowerClient {
         public boolean online = false;
         public String errorMsg = "";
         public int pv1PowerW = 0, pv2PowerW = 0, pvPowerW = 0;
-        public int loadPowerW = 0, battPowerW = 0, soc = 0;
+        public int loadPowerW = 0, battPowerW = 0, soc = 0, soh = 0;
+        public double pv1Volt = 0.0, pv2Volt = 0.0, epsFreqHz = 0.0;
         public double battVolt = 0.0, dailyPvKwh = 0.0, dailyLoadKwh = 0.0;
+        public double dailyBattChgKwh = 0.0, dailyBattDischgKwh = 0.0;
         public int tempInnerC = 0, tempRadiatorC = 0;
     }
 
@@ -40,10 +42,13 @@ public class LuxpowerClient {
             byte[] buf = pkt0.packet;
             int r = pkt0.dataOffset;
 
+            double vPv1 = readU16LE(buf, r + (1 * 2)) / 10.0;
+            double vPv2 = readU16LE(buf, r + (2 * 2)) / 10.0;
             double vBat = readU16LE(buf, r + (4 * 2)) / 10.0;
             // Registro 5 Luxpower: byte basso = SOC (0-100%), byte alto = SOH (0-100%)
-            int soc = buf[r + (5 * 2)] & 0xFF;
-            soc = Math.max(0, Math.min(100, soc));
+            int reg5 = readU16LE(buf, r + (5 * 2));
+            int soc = Math.max(0, Math.min(100, reg5 & 0xFF));
+            int soh = Math.max(0, Math.min(100, (reg5 >> 8) & 0xFF));
 
             int pv1 = readU16LE(buf, r + (7 * 2));
             int pv2 = readU16LE(buf, r + (8 * 2));
@@ -51,11 +56,14 @@ public class LuxpowerClient {
             int pDis = readU16LE(buf, r + (11 * 2));
             int pInv = (short) readU16LE(buf, r + (16 * 2));
             // Registro 23 = Feps (0.01 Hz); Registro 24 = Peps (potenza attiva EPS in W); Registro 27 = Ptouser (W)
+            double fEps = readU16LE(buf, r + (23 * 2)) / 100.0;
             int pEps = readU16LE(buf, r + (24 * 2));
             int pToUser = readU16LE(buf, r + (27 * 2));
             double ePv1 = readU16LE(buf, r + (28 * 2)) / 10.0;
             double ePv2 = readU16LE(buf, r + (29 * 2)) / 10.0;
             double eInv = readU16LE(buf, r + (31 * 2)) / 10.0;
+            double eBattChg = readU16LE(buf, r + (33 * 2)) / 10.0;
+            double eBattDischg = readU16LE(buf, r + (34 * 2)) / 10.0;
             double eEps = readU16LE(buf, r + (35 * 2)) / 10.0;
 
             data.online = true;
@@ -65,12 +73,18 @@ public class LuxpowerClient {
             data.pv1PowerW = pv1;
             data.pv2PowerW = pv2;
             data.pvPowerW = pv1 + pv2;
+            data.pv1Volt = vPv1;
+            data.pv2Volt = vPv2;
+            data.epsFreqHz = fEps;
             data.battVolt = vBat;
             data.soc = soc;
+            data.soh = soh;
             data.battPowerW = pChg - pDis;
             data.loadPowerW = (pEps > 0) ? pEps : ((pInv > 0) ? pInv : pToUser);
             data.dailyPvKwh = ePv1 + ePv2;
             data.dailyLoadKwh = (eEps > 0.0) ? eEps : eInv;
+            data.dailyBattChgKwh = eBattChg;
+            data.dailyBattDischgKwh = eBattDischg;
 
             try {
                 out.write(buildReadInputPacket(dSn, iSn, 40, 40));

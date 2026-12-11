@@ -78,6 +78,7 @@ public class WeatherHelper {
             return new WeatherForecast(cLoc, cToday, cTom, true);
         }
 
+        StringBuilder errLog = new StringBuilder();
         try {
             boolean useGps = isUseGps(ctx);
             String cityPref = getCityName(ctx);
@@ -87,7 +88,7 @@ public class WeatherHelper {
 
             if (useGps) {
                 Location loc = findBestLocation(ctx);
-                if (loc != null) {
+                if (loc != null && (Math.abs(loc.getLatitude()) > 0.01 || Math.abs(loc.getLongitude()) > 0.01)) {
                     lat = loc.getLatitude();
                     lon = loc.getLongitude();
                     hasCoords = true;
@@ -96,24 +97,30 @@ public class WeatherHelper {
             }
 
             if (!hasCoords) {
-                double[] coords = geocodeCity(cityPref);
+                double[] coords = geocodeCity(cityPref, errLog);
                 if (coords != null) {
                     lat = coords[0];
                     lon = coords[1];
                     hasCoords = true;
                     resolvedLabel = cityPref;
+                } else if ("Maracalagonis".equalsIgnoreCase(cityPref.trim())) {
+                    lat = 39.2857;
+                    lon = 9.2287;
+                    hasCoords = true;
+                    resolvedLabel = "Maracalagonis";
                 }
             }
 
             if (!hasCoords) {
                 if (cToday.length() > 0) return new WeatherForecast(cLoc, cToday, cTom, true);
-                return new WeatherForecast(cityPref, "Meteo non disponibile", "Controlla GPS/rete", true);
+                String reason = errLog.length() > 0 ? errLog.toString() : "localita' non trovata";
+                return new WeatherForecast(cityPref, "Meteo non disponibile (" + reason + ")", "Controlla GPS/rete", true);
             }
 
-            String urlStr = String.format(Locale.US,
-                "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2",
+            String pathAndQuery = String.format(Locale.US,
+                "api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2",
                 lat, lon);
-            String rawJson = httpGet(urlStr);
+            String rawJson = httpGetSmart(pathAndQuery, errLog);
             if (rawJson != null && rawJson.length() > 0) {
                 JSONObject root = new JSONObject(rawJson);
                 JSONObject daily = root.getJSONObject("daily");
@@ -133,13 +140,17 @@ public class WeatherHelper {
 
                 return new WeatherForecast(resolvedLabel, todayStr, tomStr, false);
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            if (errLog.length() == 0 && e.getMessage() != null) {
+                errLog.append(e.getMessage());
+            }
         }
 
         if (cToday.length() > 0) {
             return new WeatherForecast(cLoc, cToday, cTom, true);
         }
-        return new WeatherForecast(getCityName(ctx), "In attesa rete meteo", "--", true);
+        String errText = errLog.length() > 0 ? errLog.toString() : "nessuna risposta";
+        return new WeatherForecast(getCityName(ctx), "Errore meteo: " + errText, "--", true);
     }
 
     private static Location findBestLocation(Context ctx) {
@@ -173,6 +184,7 @@ public class WeatherHelper {
                 if (list != null && !list.isEmpty()) {
                     Address a = list.get(0);
                     String locality = a.getLocality();
+                    if (locality == null || locality.trim().length() == 0) locality = a.getSubAdminArea();
                     if (locality != null && locality.trim().length() > 0) {
                         return locality.trim() + " (" + fallbackTag + ")";
                     }
@@ -182,11 +194,11 @@ public class WeatherHelper {
         return String.format(Locale.US, "%s %.2f,%.2f", fallbackTag, lat, lon);
     }
 
-    private static double[] geocodeCity(String city) {
+    private static double[] geocodeCity(String city, StringBuilder errLog) {
         try {
             String q = URLEncoder.encode(city, "UTF-8");
-            String url = "https://geocoding-api.open-meteo.com/v1/search?name=" + q + "&count=1&language=it&format=json";
-            String res = httpGet(url);
+            String pathAndQuery = "geocoding-api.open-meteo.com/v1/search?name=" + q + "&count=1&language=it&format=json";
+            String res = httpGetSmart(pathAndQuery, errLog);
             if (res == null) return null;
             JSONObject root = new JSONObject(res);
             JSONArray arr = root.optJSONArray("results");
@@ -208,7 +220,22 @@ public class WeatherHelper {
         return timeDelta > 0 && accDelta <= 200;
     }
 
-    private static String httpGet(String urlStr) {
+    /**
+     * Su Android 4.x (API < 21) i certificati Let's Encrypt (ISRG Root X1) e TLS 1.2/1.3
+     * falliscono con SSLHandshakeException: usa HTTP diretto su API < 21 e HTTPS con fallback HTTP su API >= 21.
+     */
+    private static String httpGetSmart(String hostAndPath, StringBuilder errLog) {
+        if (Build.VERSION.SDK_INT < 21) {
+            String body = httpGet("http://" + hostAndPath, errLog);
+            if (body != null) return body;
+            return httpGet("https://" + hostAndPath, errLog);
+        }
+        String body = httpGet("https://" + hostAndPath, errLog);
+        if (body != null) return body;
+        return httpGet("http://" + hostAndPath, errLog);
+    }
+
+    private static String httpGet(String urlStr, StringBuilder errLog) {
         HttpURLConnection conn = null;
         BufferedReader br = null;
         try {
@@ -224,7 +251,15 @@ public class WeatherHelper {
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
             conn.setRequestMethod("GET");
-            if (conn.getResponseCode() != 200) return null;
+            conn.setRequestProperty("User-Agent", "MonitorFV/1.6");
+            int code = conn.getResponseCode();
+            if (code != 200) {
+                if (errLog != null) {
+                    errLog.setLength(0);
+                    errLog.append("HTTP ").append(code);
+                }
+                return null;
+            }
             br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
             StringBuilder sb = new StringBuilder();
             String line;
@@ -233,6 +268,14 @@ public class WeatherHelper {
             }
             return sb.toString();
         } catch (Exception e) {
+            if (errLog != null) {
+                errLog.setLength(0);
+                String msg = e.getClass().getSimpleName();
+                if (e.getMessage() != null && e.getMessage().length() > 0) {
+                    msg = msg + ": " + e.getMessage();
+                }
+                errLog.append(msg);
+            }
             return null;
         } finally {
             try { if (br != null) br.close(); } catch (Exception ignored) {}

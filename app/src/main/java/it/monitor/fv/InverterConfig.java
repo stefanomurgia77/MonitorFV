@@ -12,7 +12,10 @@ public class InverterConfig {
     public String lux2Ip, lux2DongleSn, lux2InvSn;
     public String deye1Ip, deye2Ip;
     public long deye1LoggerSn, deye2LoggerSn;
+    public boolean lux1Enabled, lux2Enabled, deye1Enabled, deye2Enabled;
     public int lowSocThreshold, nightStartHour, nightEndHour;
+    public double batteryCapacityKwh;
+    public boolean quietNightAlarms;
 
     public static InverterConfig load(Context ctx) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -27,9 +30,15 @@ public class InverterConfig {
         c.deye1LoggerSn = p.getLong("deye1_sn", 2712345678L);
         c.deye2Ip = p.getString("deye2_ip", "192.168.1.104");
         c.deye2LoggerSn = p.getLong("deye2_sn", 2787654321L);
+        c.lux1Enabled = p.getBoolean("lux1_enabled", true);
+        c.lux2Enabled = p.getBoolean("lux2_enabled", true);
+        c.deye1Enabled = p.getBoolean("deye1_enabled", true);
+        c.deye2Enabled = p.getBoolean("deye2_enabled", true);
         c.lowSocThreshold = p.getInt("low_soc_threshold", 20);
         c.nightStartHour = p.getInt("night_start_hour", 22);
         c.nightEndHour = p.getInt("night_end_hour", 7);
+        c.batteryCapacityKwh = p.getFloat("battery_capacity_kwh", 0f);
+        c.quietNightAlarms = p.getBoolean("quiet_night_alarms", false);
         return c;
     }
 
@@ -45,9 +54,15 @@ public class InverterConfig {
         e.putLong("deye1_sn", deye1LoggerSn);
         e.putString("deye2_ip", deye2Ip.trim());
         e.putLong("deye2_sn", deye2LoggerSn);
+        e.putBoolean("lux1_enabled", lux1Enabled);
+        e.putBoolean("lux2_enabled", lux2Enabled);
+        e.putBoolean("deye1_enabled", deye1Enabled);
+        e.putBoolean("deye2_enabled", deye2Enabled);
         e.putInt("low_soc_threshold", lowSocThreshold);
         e.putInt("night_start_hour", nightStartHour);
         e.putInt("night_end_hour", nightEndHour);
+        e.putFloat("battery_capacity_kwh", (float) Math.max(0.0, batteryCapacityKwh));
+        e.putBoolean("quiet_night_alarms", quietNightAlarms);
         e.apply();
     }
 }

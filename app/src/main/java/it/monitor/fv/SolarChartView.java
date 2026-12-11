@@ -14,6 +14,8 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class SolarChartView extends View {
     private static final String HISTORY_FILE = "solar_history_24h.csv";
@@ -24,21 +26,26 @@ public class SolarChartView extends View {
         final long tsMs;
         final int pvW;
         final int soc;
+        final int loadW;
 
-        Sample(long tsMs, int pvW, int soc) {
+        Sample(long tsMs, int pvW, int soc, int loadW) {
             this.tsMs = tsMs;
             this.pvW = pvW;
             this.soc = soc;
+            this.loadW = loadW;
         }
     }
 
     private final List<Sample> samples = new ArrayList<Sample>();
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pvLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint loadLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint socLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path pvPath = new Path();
+    private final Path loadPath = new Path();
     private final Path socPath = new Path();
 
     private float dp;
@@ -66,6 +73,12 @@ public class SolarChartView extends View {
         pvLinePaint.setStrokeCap(Paint.Cap.ROUND);
         pvLinePaint.setStrokeJoin(Paint.Join.ROUND);
 
+        loadLinePaint.setColor(Color.parseColor("#58A6FF"));
+        loadLinePaint.setStyle(Paint.Style.STROKE);
+        loadLinePaint.setStrokeWidth(1.8f * dp);
+        loadLinePaint.setStrokeCap(Paint.Cap.ROUND);
+        loadLinePaint.setStrokeJoin(Paint.Join.ROUND);
+
         socLinePaint.setColor(Color.parseColor("#3FB950"));
         socLinePaint.setStyle(Paint.Style.STROKE);
         socLinePaint.setStrokeWidth(2f * dp);
@@ -76,13 +89,25 @@ public class SolarChartView extends View {
     }
 
     public synchronized void addSample(int pvW, int soc) {
+        addSample(pvW, soc, 0);
+    }
+
+    public synchronized void addSample(int pvW, int soc, int loadW) {
         long now = System.currentTimeMillis();
         pruneOld(now);
-        samples.add(new Sample(now, Math.max(0, pvW), Math.max(0, Math.min(100, soc))));
+        samples.add(new Sample(now, Math.max(0, pvW), Math.max(0, Math.min(100, soc)), Math.max(0, loadW)));
         while (samples.size() > MAX_SAMPLES) {
             samples.remove(0);
         }
-        saveToStorage(getContext());
+        final String csv = buildCsvSnapshot();
+        final Context appCtx = getContext() != null ? getContext().getApplicationContext() : null;
+        if (appCtx != null) {
+            ioExecutor.submit(new Runnable() {
+                @Override public void run() {
+                    writeCsvToStorage(appCtx, csv);
+                }
+            });
+        }
         invalidate();
     }
 
@@ -104,11 +129,12 @@ public class SolarChartView extends View {
             String line;
             while ((line = br.readLine()) != null) {
                 String[] parts = line.split(",");
-                if (parts.length == 3) {
+                if (parts.length >= 3) {
                     long ts = Long.parseLong(parts[0].trim());
                     int pv = Integer.parseInt(parts[1].trim());
                     int s = Integer.parseInt(parts[2].trim());
-                    samples.add(new Sample(ts, Math.max(0, pv), Math.max(0, Math.min(100, s))));
+                    int ld = (parts.length >= 4) ? Integer.parseInt(parts[3].trim()) : 0;
+                    samples.add(new Sample(ts, Math.max(0, pv), Math.max(0, Math.min(100, s)), Math.max(0, ld)));
                 }
             }
             pruneOld(System.currentTimeMillis());
@@ -122,17 +148,21 @@ public class SolarChartView extends View {
         }
     }
 
-    private void saveToStorage(Context ctx) {
-        if (ctx == null) return;
+    private String buildCsvSnapshot() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < samples.size(); i++) {
+            Sample sm = samples.get(i);
+            sb.append(sm.tsMs).append(',').append(sm.pvW).append(',').append(sm.soc).append(',').append(sm.loadW).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static void writeCsvToStorage(Context ctx, String csv) {
+        if (ctx == null || csv == null) return;
         FileOutputStream fos = null;
         try {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < samples.size(); i++) {
-                Sample sm = samples.get(i);
-                sb.append(sm.tsMs).append(',').append(sm.pvW).append(',').append(sm.soc).append('\n');
-            }
             fos = ctx.openFileOutput(HISTORY_FILE, Context.MODE_PRIVATE);
-            fos.write(sb.toString().getBytes("UTF-8"));
+            fos.write(csv.getBytes("UTF-8"));
             fos.flush();
         } catch (Exception ignored) {
         } finally {
@@ -155,22 +185,34 @@ public class SolarChartView extends View {
         float plotW = Math.max(10f * dp, w - padL - padR);
         float plotH = Math.max(10f * dp, h - padT - padB);
 
+        int peakPvW = 0, peakLoadW = 0, minSoc = 100, maxSoc = 0;
+        int maxScaleRef = 1000;
+        for (int i = 0; i < samples.size(); i++) {
+            Sample sm = samples.get(i);
+            if (sm.pvW > peakPvW) peakPvW = sm.pvW;
+            if (sm.loadW > peakLoadW) peakLoadW = sm.loadW;
+            if (sm.pvW > maxScaleRef) maxScaleRef = sm.pvW;
+            if (sm.loadW > maxScaleRef) maxScaleRef = sm.loadW;
+            if (sm.soc < minSoc) minSoc = sm.soc;
+            if (sm.soc > maxSoc) maxSoc = sm.soc;
+        }
+        int scaleW = ((maxScaleRef + 999) / 1000) * 1000;
+        if (scaleW < 2000) scaleW = 2000;
+
         textPaint.setTextAlign(Paint.Align.LEFT);
         textPaint.setColor(Color.parseColor("#E6EDF3"));
-        canvas.drawText("ANDAMENTO 24h", 8f * dp, 13f * dp, textPaint);
+        String header = samples.isEmpty()
+            ? "ANDAMENTO 24h"
+            : String.format(Locale.US, "ANDAMENTO 24h  (Picco FV %dW | Max Car %dW | SOC %d-%d%%)", peakPvW, peakLoadW, minSoc, maxSoc);
+        canvas.drawText(header, 8f * dp, 13f * dp, textPaint);
 
         textPaint.setTextAlign(Paint.Align.RIGHT);
         textPaint.setColor(Color.parseColor("#F0883E"));
-        canvas.drawText("FV", w - (38f * dp), 13f * dp, textPaint);
+        canvas.drawText("FV", w - (68f * dp), 13f * dp, textPaint);
+        textPaint.setColor(Color.parseColor("#58A6FF"));
+        canvas.drawText("CAR", w - (38f * dp), 13f * dp, textPaint);
         textPaint.setColor(Color.parseColor("#3FB950"));
         canvas.drawText("SOC", w - (8f * dp), 13f * dp, textPaint);
-
-        int maxPvW = 1000;
-        for (int i = 0; i < samples.size(); i++) {
-            if (samples.get(i).pvW > maxPvW) maxPvW = samples.get(i).pvW;
-        }
-        int scalePvW = ((maxPvW + 999) / 1000) * 1000;
-        if (scalePvW < 2000) scalePvW = 2000;
 
         textPaint.setColor(Color.parseColor("#8B949E"));
         for (int g = 0; g <= 2; g++) {
@@ -179,7 +221,7 @@ public class SolarChartView extends View {
             canvas.drawLine(padL, y, padL + plotW, y, gridPaint);
 
             textPaint.setTextAlign(Paint.Align.RIGHT);
-            canvas.drawText(String.format(Locale.US, "%.1fk", (scalePvW * frac) / 1000f), padL - (4f * dp), y + (3f * dp), textPaint);
+            canvas.drawText(String.format(Locale.US, "%.1fk", (scaleW * frac) / 1000f), padL - (4f * dp), y + (3f * dp), textPaint);
 
             textPaint.setTextAlign(Paint.Align.LEFT);
             canvas.drawText((int) (100 * frac) + "%", padL + plotW + (4f * dp), y + (3f * dp), textPaint);
@@ -197,6 +239,7 @@ public class SolarChartView extends View {
         long startMs = nowMs - WINDOW_24H_MS;
 
         pvPath.reset();
+        loadPath.reset();
         socPath.reset();
         boolean started = false;
 
@@ -207,22 +250,28 @@ public class SolarChartView extends View {
             if (xFrac > 1f) xFrac = 1f;
             float x = padL + (xFrac * plotW);
 
-            float pvFrac = Math.max(0f, Math.min(1f, sm.pvW / (float) scalePvW));
+            float pvFrac = Math.max(0f, Math.min(1f, sm.pvW / (float) scaleW));
             float yPv = padT + plotH - (pvFrac * plotH);
+
+            float ldFrac = Math.max(0f, Math.min(1f, sm.loadW / (float) scaleW));
+            float yLoad = padT + plotH - (ldFrac * plotH);
 
             float socFrac = Math.max(0f, Math.min(1f, sm.soc / 100f));
             float ySoc = padT + plotH - (socFrac * plotH);
 
             if (!started) {
                 pvPath.moveTo(x, yPv);
+                loadPath.moveTo(x, yLoad);
                 socPath.moveTo(x, ySoc);
                 started = true;
             } else {
                 pvPath.lineTo(x, yPv);
+                loadPath.lineTo(x, yLoad);
                 socPath.lineTo(x, ySoc);
             }
         }
 
+        canvas.drawPath(loadPath, loadLinePaint);
         canvas.drawPath(pvPath, pvLinePaint);
         canvas.drawPath(socPath, socLinePaint);
     }
