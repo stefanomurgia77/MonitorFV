@@ -46,7 +46,6 @@
             <Button android:id="@+id/btnScreen" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Schermo: Auto" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
             <Button android:id="@+id/btnMute" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Audio: ON" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
             <Button android:id="@+id/btnAckAlarm" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Ack Allarmi" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
-            <Button android:id="@+id/btnEwelink" android:layout_width="wrap_content" android:layout_height="32dp" android:text="eWeLink" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
             <Button android:id="@+id/btnSettings" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Impostazioni" android:textSize="11sp" android:paddingLeft="8dp" android:paddingRight="8dp" />
         </LinearLayout>
 
