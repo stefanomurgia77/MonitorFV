@@ -58,6 +58,12 @@ public class LuxpowerClient {
             double eEps = readU16LE(buf, r + (35 * 2)) / 10.0;
 
             data.online = true;
+            if (vBat < 10.0 || vBat > 80.0) {
+                vBat = 0.0;
+            }
+            if (soc < 0 || soc > 100) {
+                soc = 0;
+            }
             data.pv1PowerW = pv1; data.pv2PowerW = pv2; data.pvPowerW = pv1 + pv2;
             data.battVolt = vBat; data.soc = soc; data.battPowerW = pChg - pDis;
             data.loadPowerW = (pEps > 0) ? pEps : pInv;
