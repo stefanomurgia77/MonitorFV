@@ -41,7 +41,11 @@ public class LuxpowerClient {
 
             int r = len - 2 - 80;
             double vBat = readU16LE(buf, r + (4 * 2)) / 10.0;
-            int soc = buf[r + (5 * 2)] & 0xFF;
+            int rawSoc = readU16LE(buf, r + (5 * 2));
+            if (rawSoc > 100 && rawSoc <= 1000) {
+                rawSoc = Math.round(rawSoc / 10.0f);
+            }
+            int soc = Math.max(0, Math.min(100, rawSoc));
             int pv1 = readU16LE(buf, r + (7 * 2));
             int pv2 = readU16LE(buf, r + (8 * 2));
             int pChg = readU16LE(buf, r + (10 * 2));
